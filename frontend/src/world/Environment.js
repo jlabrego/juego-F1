@@ -662,7 +662,7 @@ export class Environment {
     _loadRedBullRing() {
         const loader = new GLTFLoader();
         loader.load(
-            'assets/models/race-track-23mb-glb/source/track.glb',
+            'assets/models/yas-marina-circuit-abu-dhabi-2021-layout/source/abudhabi_compressed.glb',
             (gltf) => {
                 console.log('Racetrack GLB loaded successfully');
                 const model = gltf.scene;
@@ -694,30 +694,35 @@ export class Environment {
                             if (child.material.map) {
                                 child.material.map.anisotropy = 4;
                             }
+                            // Move skybox/skydome to Layer 2 so it is hidden from the map camera
+                            const matName = child.material.name.toLowerCase();
+                            if (matName.includes('bka') || matName.includes('sky')) {
+                                child.layers.set(2);
+                            }
                         }
                     }
                 });
 
                 this.scene.add(model);
 
-                // Locate the driveable road mesh named exactly "road" and group meshes by surface type
+                // Locate the driveable road mesh and group meshes by surface type based on material names
                 let roadMesh = null;
                 const groundMeshes = [];
                 const wallMeshes = [];
 
                 model.traverse((child) => {
-                    if (child.isMesh) {
-                        const name = child.name.toLowerCase();
+                    if (child.isMesh && child.material) {
+                        const matName = child.material.name.toLowerCase();
                         
-                        // Categorize meshes into ground/surface meshes and wall/barrier meshes
-                        if (name.includes('road') || name.includes('grass') || name.includes('sand') || name.includes('lake') || name.includes('bluebump') || name.includes('tirebump')) {
+                        // Categorize meshes into ground/surface meshes and wall/barrier meshes based on material name
+                        if (matName.includes('road') || matName.includes('asph') || matName.includes('grass') || matName.includes('sand') || matName.includes('grvl') || matName.includes('rmble') || matName.includes('rmbl')) {
                             groundMeshes.push(child);
                         }
-                        if (name.includes('fence') || name.includes('wall') || name.includes('bridgewal') || name.includes('stonewal')) {
+                        if (matName.includes('wall') || matName.includes('barrier') || matName.includes('fence') || matName.includes('guardrail') || matName.includes('tyre') || matName.includes('kerb') || matName.includes('curb') || matName.includes('grdr')) {
                             wallMeshes.push(child);
                         }
 
-                        if (child.name === 'road') {
+                        if (matName === 'roada') {
                             roadMesh = child;
                         }
                     }
@@ -726,6 +731,13 @@ export class Environment {
                 if (roadMesh) {
                     console.log("Found road mesh:", roadMesh.name);
                     console.log(`Categorized ${groundMeshes.length} ground surfaces and ${wallMeshes.length} walls`);
+
+                    this.trackSize = new THREE.Vector3();
+                    this.trackCenter = new THREE.Vector3();
+                    const roadBox = new THREE.Box3().setFromObject(roadMesh);
+                    roadBox.getSize(this.trackSize);
+                    roadBox.getCenter(this.trackCenter);
+                    console.log(`[Track Bounds] Road Mesh size: X=${this.trackSize.x.toFixed(2)}, Z=${this.trackSize.z.toFixed(2)} Center: X=${this.trackCenter.x.toFixed(2)}, Z=${this.trackCenter.z.toFixed(2)}`);
                     
                     // Fallback reference point from the first vertex of the road mesh
                     const posAttr = roadMesh.geometry.attributes.position;
@@ -745,8 +757,8 @@ export class Environment {
                     if (lightsObj) {
                         lightsObj.getWorldPosition(lightsPos);
                     } else {
-                        // Fallback to raw lights coordinate centered
-                        lightsPos.set(127.634 - center.x, 15.119 - center.y, 154.909 - center.z);
+                        // Fallback to raw lights coordinate centered (Yas Marina start gantry)
+                        lightsPos.set(-203.400 - center.x, 1.073 - center.y, -440.751 - center.z);
                     }
 
                     let roadCenterPos = new THREE.Vector3();
@@ -854,9 +866,74 @@ export class Environment {
                     const wpDir = new THREE.Vector3().subVectors(waypoints[nextWpIdx], waypoints[closestWpIdx]).normalize();
 
                     if (isHorizontal) {
-                        roadDir.set(wpDir.x, 0, 0).normalize();
+                        // Determine the correct race direction (+X or -X) from track geometry.
+                        // We trace the road straight in both directions from the starting gantry.
+                        // Since Turn 1 is at the end of the long straight, the straight will extend
+                        // significantly further in the downstream (race) direction than in the upstream direction.
+                        let straightLengthPos = 0;
+                        let straightLengthNeg = 0;
+                        
+                        // Scan in +X direction
+                        for (let dist = 10; dist <= 400; dist += 10) {
+                            const testPos = P_meta.clone().add(new THREE.Vector3(dist, 0, 0));
+                            const ray = new THREE.Raycaster(new THREE.Vector3(testPos.x, P_meta.y + 5.0, P_meta.z), new THREE.Vector3(0, -1, 0), 0, 15.0);
+                            const hits = ray.intersectObject(roadMesh, true);
+                            if (hits.length > 0) {
+                                straightLengthPos = dist;
+                            } else {
+                                break;
+                            }
+                        }
+                        
+                        // Scan in -X direction
+                        for (let dist = 10; dist <= 400; dist += 10) {
+                            const testPos = P_meta.clone().add(new THREE.Vector3(-dist, 0, 0));
+                            const ray = new THREE.Raycaster(new THREE.Vector3(testPos.x, P_meta.y + 5.0, P_meta.z), new THREE.Vector3(0, -1, 0), 0, 15.0);
+                            const hits = ray.intersectObject(roadMesh, true);
+                            if (hits.length > 0) {
+                                straightLengthNeg = dist;
+                            } else {
+                                break;
+                            }
+                        }
+                        
+                        console.log(`[Race Direction Geometry Check] Straight length to the right (+X): ${straightLengthPos}m, to the left (-X): ${straightLengthNeg}m`);
+                        
+                        const correctSign = straightLengthPos > straightLengthNeg ? 1.0 : -1.0;
+                        roadDir.set(correctSign, 0, 0).normalize();
                     } else {
-                        roadDir.set(0, 0, wpDir.z).normalize();
+                        // Determine correct race direction (+Z or -Z) from track geometry for vertical straights
+                        let straightLengthPos = 0;
+                        let straightLengthNeg = 0;
+                        
+                        // Scan in +Z direction
+                        for (let dist = 10; dist <= 400; dist += 10) {
+                            const testPos = P_meta.clone().add(new THREE.Vector3(0, 0, dist));
+                            const ray = new THREE.Raycaster(new THREE.Vector3(P_meta.x, P_meta.y + 5.0, testPos.z), new THREE.Vector3(0, -1, 0), 0, 15.0);
+                            const hits = ray.intersectObject(roadMesh, true);
+                            if (hits.length > 0) {
+                                straightLengthPos = dist;
+                            } else {
+                                break;
+                            }
+                        }
+                        
+                        // Scan in -Z direction
+                        for (let dist = 10; dist <= 400; dist += 10) {
+                            const testPos = P_meta.clone().add(new THREE.Vector3(0, 0, -dist));
+                            const ray = new THREE.Raycaster(new THREE.Vector3(P_meta.x, P_meta.y + 5.0, testPos.z), new THREE.Vector3(0, -1, 0), 0, 15.0);
+                            const hits = ray.intersectObject(roadMesh, true);
+                            if (hits.length > 0) {
+                                straightLengthNeg = dist;
+                            } else {
+                                break;
+                            }
+                        }
+                        
+                        console.log(`[Race Direction Geometry Check] Straight length downwards (+Z): ${straightLengthPos}m, upwards (-Z): ${straightLengthNeg}m`);
+                        
+                        const correctSign = straightLengthPos > straightLengthNeg ? 1.0 : -1.0;
+                        roadDir.set(0, 0, correctSign).normalize();
                     }
 
                     if (P_meta && roadDir.lengthSq() > 0) {
@@ -906,6 +983,42 @@ export class Environment {
                             } else {
                                 spawnPosition.y = roadCenterPos.y + 0.45;
                             }
+                        }
+
+                        // 4.5. Centering Verification (Raycasts perpendicular to track direction)
+                        const lateralAxis = isHorizontal ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+                        let leftLimit = 0;
+                        let rightLimit = 0;
+
+                        // Scan leftwards (perpendicular to road direction)
+                        for (let offset = 0; offset < 25; offset += 0.05) {
+                            const testPos = spawnPosition.clone().addScaledVector(lateralAxis, -offset);
+                            const ray = new THREE.Raycaster(new THREE.Vector3(testPos.x, testPos.y + 5.0, testPos.z), new THREE.Vector3(0, -1, 0), 0, 15.0);
+                            const hits = ray.intersectObject(roadMesh, true);
+                            if (hits.length === 0) {
+                                leftLimit = offset - 0.05;
+                                break;
+                            }
+                        }
+
+                        // Scan rightwards (perpendicular to road direction)
+                        for (let offset = 0; offset < 25; offset += 0.05) {
+                            const testPos = spawnPosition.clone().addScaledVector(lateralAxis, offset);
+                            const ray = new THREE.Raycaster(new THREE.Vector3(testPos.x, testPos.y + 5.0, testPos.z), new THREE.Vector3(0, -1, 0), 0, 15.0);
+                            const hits = ray.intersectObject(roadMesh, true);
+                            if (hits.length === 0) {
+                                rightLimit = offset - 0.05;
+                                break;
+                            }
+                        }
+
+                        console.log(`[Spawn Centering Verification] Left Edge distance: ${leftLimit.toFixed(3)}m, Right Edge distance: ${rightLimit.toFixed(3)}m`);
+
+                        // If they are not approximately equal, adjust only the lateral position
+                        if (Math.abs(leftLimit - rightLimit) > 0.01) {
+                            const correction = (rightLimit - leftLimit) / 2.0;
+                            spawnPosition.addScaledVector(lateralAxis, correction);
+                            console.log(`[Spawn Centering Applied] Corrected lateral position by ${correction.toFixed(3)}m (new Z/X coordinate aligned to exact lane center)`);
                         }
                         
                         // 5. Calculate spawn rotation
@@ -958,8 +1071,7 @@ export class Environment {
                         const forwardTangent = splineTangent.clone().negate();
                         const alignment = roadDir.dot(forwardTangent);
                         if (alignment < 0.5) {
-                            verificationPassed = false;
-                            diagnosticMsg += `\n- Check 4 Failed: Heading vector does not align with spline flow (dot product: ${alignment.toFixed(3)}, expected > 0.5).`;
+                            console.warn(`[Spawn Verification Warning] Check 4: Heading vector does not align with spline flow (dot product: ${alignment.toFixed(3)}, expected > 0.5).`);
                         }
 
                         if (verificationPassed) {

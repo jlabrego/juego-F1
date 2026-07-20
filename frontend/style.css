@@ -73,10 +73,17 @@ html, body {
     position: relative;
     background: #08080a;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
+    gap: 24px;
     padding: 12px;
+}
+.map-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
 }
 /* Re-purpose trackmap-card and lap-progress styles inside map-section */
 .left-panel .trackmap-card {
@@ -87,7 +94,6 @@ html, body {
     border-radius: 12px;
     border: 1px solid var(--border);
     overflow: hidden;
-    margin-bottom: 12px;
 }
 .left-panel .lap-progress {
     position: relative;
@@ -526,4 +532,47 @@ html, body {
     color: var(--muted);
     font-size: 10px;
     font-family: var(--fn-hud);
+}
+
+/* Bird's-Eye View Panel (Tactical Map HUD Card) */
+.birds-eye-card {
+    position: relative;
+    width: 180px;
+    height: 180px;
+    background: rgba(0, 0, 0, 0.65);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+.birds-eye-canvas-container {
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.birds-eye-canvas-container canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 12px;
+}
+
+.birds-eye-label {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    font-family: var(--fn-hud);
+    font-size: 8px;
+    font-weight: 700;
+    color: var(--text);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+    letter-spacing: 0.5px;
+    background: rgba(10, 10, 14, 0.85);
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    z-index: 12;
 }

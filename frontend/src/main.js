@@ -29,6 +29,41 @@ car.mesh.position.set(0, 0, 0);   // Temporary origin position, will be overridd
 // Register systems with environment for dynamic track updates!
 env.registerSystems(physics, trackMap, car);
 
+// Bird's-eye camera for HUD panel (Tactical Map)
+const birdsEyeCamera = new THREE.OrthographicCamera(-650, 650, 430, -430, 1, 3000);
+birdsEyeCamera.layers.enable(1); // Enable rendering of Layer 1 objects (car marker)
+
+let birdsEyeBaseZoom = 650; // default base half-frustum size (650m)
+let birdsEyeZoom = 650;
+
+// Initialize independent renderer for the tactical map HUD card
+let birdsEyeRenderer = null;
+const birdsEyeContainer = document.getElementById('birds-eye-container');
+if (birdsEyeContainer) {
+    birdsEyeRenderer = new THREE.WebGLRenderer({ antialias: true });
+    birdsEyeRenderer.setSize(180, 180);
+    birdsEyeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    birdsEyeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    birdsEyeRenderer.toneMappingExposure = 1.1;
+    birdsEyeContainer.appendChild(birdsEyeRenderer.domElement);
+}
+
+// Bright red tactical map marker for the car (Layer 1 only, so cockpit view stays clean!)
+const markerGeo = new THREE.ConeGeometry(25, 80, 4); // 25m width, 80m length
+markerGeo.rotateX(Math.PI / 2); // align pointing forward
+const markerMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, depthTest: false });
+const carMarker = new THREE.Mesh(markerGeo, markerMat);
+carMarker.layers.set(1);
+carMarker.renderOrder = 999;
+engine.scene.add(carMarker);
+
+// Enable Layer 2 (skybox) on the main cockpit camera
+engine.camera.layers.enable(2);
+
+// Temporary CameraHelper to visualize the birdsEyeCamera frustum in the main viewport
+const birdsEyeHelper = new THREE.CameraHelper(birdsEyeCamera);
+engine.scene.add(birdsEyeHelper);
+
 // ── Camera ────────────────────────────────────────────────────
 let cameraMode = 'cockpit';   // Locked to cockpit view
 const clock = new THREE.Clock();
@@ -48,23 +83,28 @@ window.addEventListener('keydown', e => {
         console.log(`\n=== CURRENT VEHICLE POSITION (RAW) ===\nCopy & paste this into trackWaypoints.js:\n\nspawnPosition: { x: ${rawX.toFixed(2)}, y: ${rawY.toFixed(2)}, z: ${rawZ.toFixed(2)} },\nspawnRotationY: ${yaw.toFixed(4)}\n======================================\n`);
     }
     if (e.key === 't' || e.key === 'T') {
-        // Teleport to the starting grid position (raw spawnPosition)
-        if (!env.centerOffset) return;
-        const targetX = 140.134 - env.centerOffset.x;
-        const targetY = 11.0 - env.centerOffset.y; // slightly above road to prevent floor clip
-        const targetZ = 169.031 - env.centerOffset.z;
-        const targetYaw = -Math.PI / 2; // facing -X (heading left, towards the gantry)
-        
-        car.mesh.position.set(targetX, targetY, targetZ);
-        car.mesh.rotation.set(0, targetYaw, 0);
-        
-        physics.speed = 0;
-        physics.distanceTraveled = 0;
-        physics.moveDir = new THREE.Vector3(-Math.sin(targetYaw), 0, -Math.cos(targetYaw)).normalize();
-        physics.stuckTimer = 0;
-        physics.isStuck = false;
-        
-        console.log(`[Teleport] Vehicle moved to starting grid slot: (${targetX.toFixed(2)}, ${targetY.toFixed(2)}, ${targetZ.toFixed(2)})`);
+        // Teleport to the dynamically resolved starting grid position
+        if (physics.spawnPosition) {
+            car.mesh.position.copy(physics.spawnPosition);
+            const rotY = physics.spawnRotationY || 0;
+            car.mesh.rotation.set(0, rotY, 0);
+            
+            physics.speed = 0;
+            physics.distanceTraveled = 0;
+            physics.moveDir = new THREE.Vector3(-Math.sin(rotY), 0, -Math.cos(rotY)).normalize();
+            physics.stuckTimer = 0;
+            physics.isStuck = false;
+            
+            console.log(`[Teleport] Vehicle moved to centered starting grid slot: (${physics.spawnPosition.x.toFixed(2)}, ${physics.spawnPosition.y.toFixed(2)}, ${physics.spawnPosition.z.toFixed(2)})`);
+        }
+    }
+    if (e.key === 'PageUp') {
+        birdsEyeBaseZoom = Math.max(150, birdsEyeBaseZoom - 50);
+        console.log(`[Tactical Map] Base Zoom In. Base frustum d = ${birdsEyeBaseZoom}m`);
+    }
+    if (e.key === 'PageDown') {
+        birdsEyeBaseZoom = Math.min(1500, birdsEyeBaseZoom + 50);
+        console.log(`[Tactical Map] Base Zoom Out. Base frustum d = ${birdsEyeBaseZoom}m`);
     }
 });
 
@@ -176,7 +216,53 @@ function animate() {
         console.log(`[Pos Debug] X: ${rawX.toFixed(2)}, Y: ${rawY.toFixed(2)}, Z: ${rawZ.toFixed(2)}, Yaw: ${ry.toFixed(3)} rad`);
     }
 
-    engine.render();
+    // Update tactical map marker position and orientation
+    carMarker.position.copy(carPos);
+    carMarker.position.y = carPos.y + 15.0; // Float above the road mesh to stay visible
+    carMarker.rotation.copy(car.mesh.rotation);
+
+    // Auto-calculate base zoom from actual road size once loaded
+    if (env.trackSize && !window.birdsEyeBaseZoomSet) {
+        const maxDim = Math.max(env.trackSize.x, env.trackSize.z);
+        birdsEyeBaseZoom = maxDim * 0.35; // Show ~70% of the circuit layout
+        birdsEyeZoom = birdsEyeBaseZoom;
+        window.birdsEyeBaseZoomSet = true;
+        console.log(`[Tactical Map] Auto-calculated base frustum d = ${birdsEyeBaseZoom.toFixed(1)}m from road size ${maxDim.toFixed(1)}m`);
+    }
+
+    // Update bird's-eye view camera position and target (completely vertical cenital view)
+    birdsEyeCamera.position.set(carPos.x, carPos.y + 300.0, carPos.z); // Center exactly on the car's horizontal position
+    birdsEyeCamera.rotation.set(-Math.PI / 2, 0, 0); // Flat, looking straight down, North pointing up (-Z)
+
+    // Update camera helper to visualize frustum in main viewport
+    if (birdsEyeHelper) {
+        birdsEyeHelper.update();
+    }
+
+    // Log tactical camera coordinates and lookAt targets to console
+    if (window.frameCount % 60 === 0) {
+        console.log(`[Tactical Map Debug] Cam Pos: [${birdsEyeCamera.position.x.toFixed(1)}, ${birdsEyeCamera.position.y.toFixed(1)}, ${birdsEyeCamera.position.z.toFixed(1)}], LookAt Target: [${carPos.x.toFixed(1)}, ${carPos.y.toFixed(1)}, ${carPos.z.toFixed(1)}], Frustum Size (d): ${birdsEyeZoom.toFixed(1)}m`);
+    }
+
+    // Smooth dynamic zoom: camera zooms out when driving fast, and zooms in slightly when driving slow
+    const targetZoom = birdsEyeBaseZoom + (physics.speed / physics.maxSpeed) * 350;
+    birdsEyeZoom = THREE.MathUtils.lerp(birdsEyeZoom, targetZoom, 0.05);
+
+    // Render main cockpit view
+    engine.renderer.render(engine.scene, engine.camera);
+
+    // Render independent tactical map view inside its own canvas
+    if (birdsEyeRenderer) {
+        const aspect = 1.0; // Card is square 180x180
+        const d = birdsEyeZoom; // Dynamic orthographic zoom factor (frustum size)
+        birdsEyeCamera.left = -d * aspect;
+        birdsEyeCamera.right = d * aspect;
+        birdsEyeCamera.top = d;
+        birdsEyeCamera.bottom = -d;
+        birdsEyeCamera.updateProjectionMatrix();
+        
+        birdsEyeRenderer.render(engine.scene, birdsEyeCamera);
+    }
 }
 
 animate();
