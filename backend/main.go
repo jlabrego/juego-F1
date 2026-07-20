@@ -1,0 +1,89 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+var upgrader = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		return true // Allow all for development
+	},
+}
+
+// TelemetryPayload represents the structure we receive from the frontend
+type TelemetryPayload struct {
+	Timestamp int64   `json:"timestamp"`
+	Speed     int     `json:"speed"`
+	RPM       int     `json:"rpm"`
+	Gear      interface{} `json:"gear"` // can be int or string "N"
+	Throttle  int     `json:"throttle"`
+	Brake     int     `json:"brake"`
+	Steering  float64 `json:"steering"`
+	PosX      float64 `json:"posX"`
+	PosY      float64 `json:"posY"`
+	PosZ      float64 `json:"posZ"`
+	RotY      float64 `json:"rotY"`
+}
+
+func handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		log.Println("Upgrade error:", err)
+		return
+	}
+	defer conn.Close()
+
+	log.Println("Client connected to telemetry stream")
+
+	for {
+		_, message, err := conn.ReadMessage()
+		if err != nil {
+			log.Println("Read error:", err)
+			break
+		}
+
+		var payload TelemetryPayload
+		err = json.Unmarshal(message, &payload)
+		if err != nil {
+			log.Println("JSON Unmarshal error:", err)
+			continue
+		}
+
+		// Here we would typically broadcast to other clients or save to DB.
+		// For now, we will just optionally print stats every few seconds to avoid console spam.
+		// In a real scenario, this would be pushed to Grafana/Prometheus.
+	}
+	log.Println("Client disconnected")
+}
+
+func statusLogger() {
+    for {
+        time.Sleep(5 * time.Second)
+        log.Println("[Status] Backend is running smoothly, waiting for telemetry...")
+    }
+}
+
+func main() {
+	// 1. Serve static frontend files
+	fs := http.FileServer(http.Dir("../frontend"))
+	http.Handle("/", fs)
+
+	// 2. WebSocket endpoint for telemetry
+	http.HandleFunc("/ws", handleWebSocket)
+
+	port := "8081"
+	fmt.Printf("Starting APEX Telemetry Backend on http://localhost:%s\n", port)
+    
+    go statusLogger()
+    
+	err := http.ListenAndServe(":"+port, nil)
+	if err != nil {
+		log.Fatal("ListenAndServe:", err)
+	}
+}

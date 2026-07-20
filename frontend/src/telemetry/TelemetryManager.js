@@ -1,0 +1,102 @@
+export class TelemetryManager {
+    constructor(physics) {
+        this.physics = physics;
+
+        this.elSpeed    = document.getElementById('telemetry-speed');
+        this.elSpeedArc = document.getElementById('speed-arc');
+        this.elRpmNum   = document.getElementById('telemetry-rpm-text');
+        this.elRpmFill  = document.getElementById('rpm-fill');
+        this.elGear     = document.getElementById('telemetry-gear');
+        this.elThrottle = document.getElementById('throttle-fill');
+        this.elBrake    = document.getElementById('brake-fill');
+        this.elSteering = document.getElementById('steering-needle');
+        this.elWs       = document.getElementById('ws-status');
+        this.elFuel     = document.getElementById('telemetry-fuel');
+
+        this.ws = null;
+        this.connected = false;
+        this.lastGear = null;
+        this.displayedSpeed = 0;
+        this.fuel = 61.7; // starting fuel in liters
+
+        this._connect();
+    }
+
+    _connect() {
+        try {
+            this.ws = new WebSocket('ws://localhost:8081/ws');
+            this.ws.onopen  = () => {
+                this.connected = true;
+                this.elWs.textContent = '⬤ Live';
+                this.elWs.className = 'ws-badge conn';
+            };
+            this.ws.onclose = () => {
+                this.connected = false;
+                this.elWs.textContent = '⬤ Disc';
+                this.elWs.className = 'ws-badge disc';
+                setTimeout(() => this._connect(), 3000);
+            };
+            this.ws.onerror = () => {};
+        } catch(_) {}
+    }
+
+    update() {
+        const p         = this.physics;
+        const speedKmh  = Math.floor(p.speed * 3.6);
+        const rpmFloor  = Math.floor(p.rpm);
+        const MAX_RPM   = 12000;
+        const MAX_SPD   = p.maxSpeed * 3.6;
+
+        // RPM bar & redline flashing (> 10800 RPM)
+        this.elRpmFill.style.width = `${Math.min(rpmFloor / MAX_RPM * 100, 100)}%`;
+        this.elRpmNum.textContent  = rpmFloor;
+        if (rpmFloor > 10800) {
+            const flash = Math.floor(Date.now() / 45) % 2 === 0;
+            this.elRpmFill.style.background = flash ? '#ff0000' : '#ffffff';
+        } else {
+            this.elRpmFill.style.background = ''; // reset to CSS default gradient
+        }
+
+        // Speed arc (dasharray 125.6) and numeric interpolation
+        const spOff = 125.6 * (1 - Math.min(speedKmh / MAX_SPD, 1));
+        this.elSpeedArc.style.strokeDashoffset = spOff;
+        
+        this.displayedSpeed += (speedKmh - this.displayedSpeed) * 0.22;
+        this.elSpeed.textContent = Math.round(this.displayedSpeed);
+
+        // Gear shift pop animation
+        if (p.gear !== this.lastGear) {
+            this.lastGear = p.gear;
+            this.elGear.textContent = p.gear;
+            this.elGear.classList.remove('gear-change-anim');
+            void this.elGear.offsetWidth; // trigger reflow to restart CSS animation
+            this.elGear.classList.add('gear-change-anim');
+        }
+
+        // Pedals
+        this.elThrottle.style.height = `${p.throttle}%`;
+        this.elBrake.style.height    = `${p.brake}%`;
+
+        // Steering needle — rotate around SVG point 50,50
+        const ang = 90 + p.steering * 90;
+        this.elSteering.setAttribute('transform', `rotate(${ang} 50 50)`);
+
+        // Fuel decrease simulation (based on speed & throttle application)
+        const fuelUsage = (p.speed * 0.05 + (p.throttle / 100) * 0.1) * 0.00015;
+        this.fuel = Math.max(0.0, this.fuel - fuelUsage);
+        if (this.elFuel) {
+            this.elFuel.textContent = this.fuel.toFixed(2);
+        }
+
+        // WebSocket send
+        if (this.connected && this.ws.readyState === WebSocket.OPEN) {
+            const cm = p.car.mesh;
+            this.ws.send(JSON.stringify({
+                ts: Date.now(), speed: speedKmh, rpm: rpmFloor,
+                gear: typeof p.gear === 'number' ? p.gear : 0,
+                throttle: p.throttle, brake: p.brake, steering: p.steering,
+                x: cm.position.x, y: cm.position.y, z: cm.position.z, ry: cm.rotation.y
+            }));
+        }
+    }
+}

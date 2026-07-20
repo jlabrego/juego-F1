@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>APEX Telemetry Simulator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script>
+        // Catch runtime execution errors
+        window.onerror = function(message, source, lineno, colno, error) {
+            const div = document.createElement('div');
+            div.style.position = 'fixed';
+            div.style.top = '10px';
+            div.style.left = '10px';
+            div.style.right = '10px';
+            div.style.background = 'rgba(224, 47, 68, 0.95)';
+            div.style.color = '#ffffff';
+            div.style.padding = '15px';
+            div.style.zIndex = '999999';
+            div.style.fontFamily = 'monospace';
+            div.style.fontSize = '13px';
+            div.style.whiteSpace = 'pre-wrap';
+            div.style.borderRadius = '8px';
+            div.style.border = '2px solid #ffffff';
+            div.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+            div.innerHTML = `<h3>JavaScript Error Detected</h3><p><strong>Message:</strong> ${message}</p><p><strong>File:</strong> ${source}:${lineno}:${colno}</p><pre style="background:rgba(0,0,0,0.2); padding:10px; border-radius:4px; margin-top:10px; overflow:auto;">${error ? error.stack : 'No stack trace available'}</pre>`;
+            document.body.appendChild(div);
+            return false;
+        };
+
+        // Catch promise rejections
+        window.addEventListener('unhandledrejection', function(event) {
+            const div = document.createElement('div');
+            div.style.position = 'fixed';
+            div.style.top = '10px';
+            div.style.left = '10px';
+            div.style.right = '10px';
+            div.style.background = 'rgba(224, 47, 68, 0.95)';
+            div.style.color = '#ffffff';
+            div.style.padding = '15px';
+            div.style.zIndex = '999999';
+            div.style.fontFamily = 'monospace';
+            div.style.fontSize = '13px';
+            div.style.whiteSpace = 'pre-wrap';
+            div.style.borderRadius = '8px';
+            div.style.border = '2px solid #ffffff';
+            div.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+            div.innerHTML = `<h3>Unhandled Promise Rejection</h3><p><strong>Reason:</strong> ${event.reason}</p>`;
+            document.body.appendChild(div);
+        });
+
+        // Catch resource (404) and module fetch errors (CORS / network blocks)
+        window.addEventListener('error', function(event) {
+            if (event.target && (event.target.src || event.target.href)) {
+                const url = event.target.src || event.target.href;
+                // Avoid duplicating if already shown
+                if (document.getElementById('err-' + url.replace(/[^a-z0-9]/gi, ''))) return;
+                
+                const div = document.createElement('div');
+                div.id = 'err-' + url.replace(/[^a-z0-9]/gi, '');
+                div.style.position = 'fixed';
+                div.style.top = '80px';
+                div.style.left = '10px';
+                div.style.right = '10px';
+                div.style.background = 'rgba(224, 47, 68, 0.95)';
+                div.style.color = '#ffffff';
+                div.style.padding = '15px';
+                div.style.zIndex = '999998';
+                div.style.fontFamily = 'monospace';
+                div.style.fontSize = '13px';
+                div.style.borderRadius = '8px';
+                div.style.border = '2px solid #ffffff';
+                div.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+                div.innerHTML = `<h3>Failed to Load Resource / Module</h3><p><strong>URL:</strong> ${url}</p><p>Check if the server is running, paths are correct, or if your network blocks CDNs (like unpkg).</p>`;
+                document.body.appendChild(div);
+            }
+        }, true);
+    </script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "./three.module.js",
+                "three/addons/loaders/GLTFLoader.js": "./GLTFLoader.js"
+            }
+        }
+    </script>
+</head>
+<body>
+    <div class="dashboard-container">
+        <!-- HEADER -->
+        <header class="db-header">
+            <div class="db-title">General / ACC Basic</div>
+            <div id="ws-status" class="ws-badge disc">⬤ Disc</div>
+        </header>
+
+        <!-- MAIN LAYOUT GRID -->
+        <main class="db-grid">
+            
+            <!-- LEFT PANEL (Column 1) -->
+            <section class="left-panel">
+                <div class="map-section">
+                    <div id="trackmap-container" class="trackmap-card"></div>
+                    <div id="lap-progress" class="lap-progress"></div>
+                </div>
+                <!-- 3D LIVE SCENE WINDOW -->
+                <div class="scene-window">
+                    <div id="app"></div>
+                </div>
+            </section>
+
+            <!-- TELEMETRY CONTENT PANELS (Columns 2, 3, 4) -->
+            <section class="telemetry-panels">
+                
+                <!-- TOP ROW: RPM BAR -->
+                <div class="rpm-bar-row">
+                    <div class="rpm-track-wrap">
+                        <div class="rpm-track-bg">
+                            <div id="rpm-fill" class="rpm-fill"></div>
+                            <div class="rpm-segments"></div>
+                        </div>
+                    </div>
+                    <div class="rpm-value-display">
+                        <span id="telemetry-rpm-text" class="rpm-number">800</span>
+                    </div>
+                </div>
+
+                <!-- MAIN WIDGETS GRID -->
+                <div class="widgets-grid">
+                    
+                    <!-- COLUMN A: SPEED & FUEL -->
+                    <div class="widget-col col-speed">
+                        <!-- Speed Dial Card -->
+                        <div class="glass-card speed-card">
+                            <span class="card-label">SPEED</span>
+                            <div class="arc-wrap">
+                                <svg viewBox="0 0 100 55" class="arc-svg">
+                                    <path class="arc-bg" d="M 10 50 A 40 40 0 0 1 90 50"/>
+                                    <path id="speed-arc" class="arc-fill orange-arc"
+                                          d="M 10 50 A 40 40 0 0 1 90 50"
+                                          stroke-dasharray="125.6" stroke-dashoffset="125.6"/>
+                                </svg>
+                                <div class="arc-val orange-text">
+                                    <span id="telemetry-speed">0</span>
+                                    <small class="arc-unit">km/h</small>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Fuel Tiles Card -->
+                        <div class="glass-card fuel-group-card">
+                            <div class="fuel-tile">
+                                <span class="tile-label">Fuel</span>
+                                <span class="tile-val"><span id="telemetry-fuel">61.7</span><small>L</small></span>
+                            </div>
+                            <div class="fuel-tile">
+                                <span class="tile-label">Fuel Laps</span>
+                                <span class="tile-val">16</span>
+                            </div>
+                            <div class="fuel-tile">
+                                <span class="tile-label">Fuel per lap</span>
+                                <span class="tile-val">3.9<small>L</small></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLUMN B: GEAR & CONTROLS -->
+                    <div class="widget-col col-gear">
+                        <!-- Gear Box -->
+                        <div class="glass-card gear-card-big">
+                            <span class="card-label">Gear</span>
+                            <div id="telemetry-gear" class="gear-dig-big">N</div>
+                        </div>
+                        
+                        <!-- Pedals & Steering -->
+                        <div class="glass-card controls-card">
+                            <!-- Pedals (Brake/Gas) -->
+                            <div class="pedals-wrap-vertical">
+                                <div class="pedal-col-vert">
+                                    <div class="pedal-bar-bg">
+                                        <div id="brake-fill" class="pedal-bar-fill red-fill"></div>
+                                    </div>
+                                    <span class="pedal-label">Brake</span>
+                                </div>
+                                <div class="pedal-col-vert">
+                                    <div class="pedal-bar-bg">
+                                        <div id="throttle-fill" class="pedal-bar-fill grn-fill"></div>
+                                    </div>
+                                    <span class="pedal-label">Gas</span>
+                                </div>
+                            </div>
+                            
+                            <!-- Steering -->
+                            <div class="steering-wrap">
+                                <span class="card-label">Steering</span>
+                                <svg viewBox="0 0 100 58" class="steer-svg">
+                                    <path class="arc-bg steer-bg" d="M 5 50 A 45 45 0 0 1 95 50"/>
+                                    <g id="steering-needle" class="needle-g">
+                                        <line x1="50" y1="50" x2="7" y2="50" class="needle-ln"/>
+                                    </g>
+                                    <circle cx="50" cy="50" r="3.5" class="needle-dot"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLUMN C: BOOST & HELPERS -->
+                    <div class="widget-col col-helpers">
+                        <!-- Boost Card -->
+                        <div class="glass-card boost-card-small">
+                            <span class="card-label">Boost</span>
+                            <div class="arc-wrap-small">
+                                <svg viewBox="0 0 80 44" class="arc-svg">
+                                    <path class="arc-bg" d="M 4 40 A 36 36 0 0 1 76 40"/>
+                                    <path class="arc-fill blue-arc"
+                                          d="M 4 40 A 36 36 0 0 1 76 40"
+                                          stroke-dasharray="113.1" stroke-dashoffset="45"/>
+                                </svg>
+                                <div class="arc-val blue-text">0.7<span class="arc-unit">bar</span></div>
+                            </div>
+                        </div>
+
+                        <!-- ABS / TC Helpers -->
+                        <div class="glass-card helpers-grid">
+                            <div class="helper-text-row">
+                                <div class="helper-text-item">
+                                    <span class="helper-label">ABS</span>
+                                    <span class="helper-val purple-text">6</span>
+                                </div>
+                                <div class="helper-text-item">
+                                    <span class="helper-label">TC</span>
+                                    <span class="helper-val green-text">5</span>
+                                </div>
+                            </div>
+                            <!-- Mini circular gauges -->
+                            <div class="helper-gauges-row">
+                                <div class="mini-gauge">
+                                    <span class="mini-label">TC</span>
+                                    <div class="mini-val green-text">6</div>
+                                </div>
+                                <div class="mini-gauge">
+                                    <span class="mini-label">TC2</span>
+                                    <div class="mini-val green-text">5</div>
+                                </div>
+                                <div class="mini-gauge">
+                                    <span class="mini-label">ABS</span>
+                                    <div class="mini-val purple-text">6</div>
+                                </div>
+                                <div class="mini-gauge">
+                                    <span class="mini-label">Map</span>
+                                    <div class="mini-val orange-text">1</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                </div>
+            </section>
+        </main>
+
+        <!-- Stuck Notification Overlay -->
+        <div id="stuck-overlay" class="stuck-banner hidden">
+            VEHICLE STUCK — PRESS [ R ] TO RESET ON TRACK
+        </div>
+
+        <div class="cam-hint">[C] cam | [R] reset</div>
+    </div>
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>

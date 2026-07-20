@@ -1,0 +1,514 @@
+/* ── Reset & Root ───────────────────────────────────────── */
+:root {
+    --bg:       #08080a;
+    --glass:    rgba(16, 16, 22, 0.76);
+    --border:   rgba(255, 255, 255, 0.08);
+    --text:     #f0f0f5;
+    --muted:    #6b6b7a;
+    --orange:   #ff9500;
+    --yellow:   #f2cc0c;
+    --red:      #e02f44;
+    --green:    #29a64a;
+    --blue:     #3274d9;
+    --purple:   #9d32d9;
+    --fn-hud:   'Orbitron', monospace;
+    --fn-ui:    'Inter', sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { 
+    width: 100vw; 
+    height: 100vh; 
+    overflow: hidden; 
+    background: var(--bg); 
+    font-family: var(--fn-ui); 
+    color: var(--text); 
+    user-select: none;
+}
+
+/* ── Main Layout Grid ────────────────────────────────────── */
+.dashboard-container {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+/* Header */
+.db-header {
+    height: 40px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #050507;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.db-title {
+    font-family: var(--fn-ui);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #8c8c92;
+}
+
+/* Main Grid */
+.db-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 38% 62%;
+    height: calc(100vh - 40px);
+    overflow: hidden;
+}
+
+/* Left Panel: Map on top, 3D on bottom */
+.left-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border-right: 1px solid rgba(255,255,255,0.04);
+}
+.map-section {
+    flex: 1;
+    position: relative;
+    background: #08080a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+}
+/* Re-purpose trackmap-card and lap-progress styles inside map-section */
+.left-panel .trackmap-card {
+    position: relative;
+    width: 180px;
+    height: 180px;
+    background: rgba(0,0,0,0.65);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+.left-panel .lap-progress {
+    position: relative;
+    width: 220px;
+    padding: 8px 12px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+}
+.lap-progress #lap-counter {
+    font-size: 13px;
+    font-family: var(--fn-hud);
+    margin-bottom: 6px;
+    text-align: center;
+    font-weight: 700;
+}
+.lap-progress .progress-bg {
+    width: 100%;
+    height: 6px;
+    background: #050507;
+    border-radius: 3px;
+    overflow: hidden;
+}
+.lap-progress .progress-bar {
+    height: 100%;
+    background: var(--orange);
+    width: 0%;
+    transition: width 0.1s linear;
+}
+
+.scene-window {
+    flex: 0 0 42%; /* Force exact 42% height and prevent flexbox collapse */
+    position: relative;
+    border-top: 1px solid rgba(255,255,255,0.04);
+    background: #000000;
+}
+#app {
+    width: 100%;
+    height: 100%;
+    position: relative;
+}
+#app canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* Telemetry Panels (Columns 2, 3, 4) */
+.telemetry-panels {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 16px;
+    gap: 16px;
+    overflow: hidden;
+}
+
+/* RPM Row */
+.rpm-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 38px;
+    background: rgba(255,255,255,0.01);
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+.rpm-track-wrap {
+    flex: 1;
+}
+.rpm-track-bg {
+    height: 18px;
+    background: #050507;
+    border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.05);
+    position: relative;
+    overflow: hidden;
+}
+.rpm-fill {
+    position: absolute; top: 0; left: 0; height: 100%; width: 0%;
+    background: linear-gradient(to right, #444 0%, #aaa 50%, var(--orange) 75%, var(--red) 92%);
+    z-index: 2;
+    transition: width 0.04s linear;
+}
+.rpm-segments {
+    position: absolute; inset: 0; z-index: 3;
+    background: repeating-linear-gradient(to right, transparent, transparent 4px, #050507 4px, #050507 6px);
+}
+.rpm-value-display {
+    width: 80px;
+    text-align: right;
+}
+.rpm-number {
+    font-family: var(--fn-hud);
+    font-size: 24px;
+    font-weight: 900;
+    color: var(--red);
+    text-shadow: 0 0 10px rgba(224,47,68,0.25);
+}
+
+/* Main widgets grid (3 columns) */
+.widgets-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 0.9fr;
+    gap: 16px;
+    overflow: hidden;
+}
+
+/* Widget Columns */
+.widget-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: 100%;
+}
+
+/* Glass Card styles */
+.glass-card {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    position: relative;
+}
+.card-label {
+    display: block;
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+}
+
+/* Speed Dial */
+.col-speed .speed-card {
+    flex: 1.2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.arc-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 220px;
+}
+.arc-svg {
+    width: 100%;
+    height: auto;
+}
+.arc-bg {
+    fill: none;
+    stroke: rgba(255,255,255,0.03);
+    stroke-width: 6;
+}
+.arc-fill {
+    fill: none;
+    stroke-width: 6;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.08s linear;
+}
+.orange-arc { stroke: var(--orange); }
+.blue-arc   { stroke: var(--blue); }
+.arc-val {
+    position: absolute;
+    bottom: -2px;
+    width: 100%;
+    text-align: center;
+    font-family: var(--fn-hud);
+    font-size: 34px;
+    font-weight: 900;
+}
+.arc-unit {
+    font-size: 12px;
+    font-family: var(--fn-ui);
+    font-weight: 400;
+    color: var(--muted);
+    margin-left: 2px;
+}
+.orange-text { color: var(--orange); }
+.blue-text   { color: var(--blue); }
+
+/* Fuel Group Card */
+.fuel-group-card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+}
+.fuel-tile {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    padding-bottom: 8px;
+}
+.fuel-tile:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+.tile-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+}
+.tile-val {
+    font-family: var(--fn-hud);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--orange);
+}
+.tile-val small {
+    font-size: 11px;
+    margin-left: 1px;
+    color: var(--muted);
+}
+
+/* Gear Box */
+.gear-card-big {
+    flex: 1.2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.gear-dig-big {
+    font-family: var(--fn-hud);
+    font-size: 100px;
+    font-weight: 900;
+    color: var(--yellow);
+    line-height: 1;
+    text-shadow: 0 0 24px rgba(242,204,12,.3);
+    transition: transform 0.05s ease-out;
+}
+.gear-change-anim {
+    animation: gearPop 0.16s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+@keyframes gearPop {
+    0% { transform: scale(1.0); text-shadow: 0 0 24px rgba(242,204,12,.3); }
+    40% { transform: scale(1.22); text-shadow: 0 0 45px rgba(242,204,12,0.85); color: #ffffff; }
+    100% { transform: scale(1.0); text-shadow: 0 0 24px rgba(242,204,12,.3); }
+}
+
+/* Controls Card */
+.controls-card {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 12px;
+}
+
+/* Pedals wrap */
+.pedals-wrap-vertical {
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+    align-items: center;
+    border-right: 1px solid rgba(255,255,255,0.03);
+    padding-right: 8px;
+}
+.pedal-col-vert {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+.pedal-label {
+    font-size: 8px;
+    color: var(--muted);
+    text-transform: uppercase;
+}
+.pedal-bar-bg {
+    width: 14px;
+    height: 70px;
+    background: #050507;
+    border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.05);
+    position: relative;
+    overflow: hidden;
+}
+.pedal-bar-fill {
+    position: absolute; bottom: 0; width: 100%; height: 0%;
+}
+.red-fill { background: linear-gradient(to top, #700a12, var(--red)); }
+.grn-fill { background: linear-gradient(to top, #0b601e, var(--green)); }
+
+/* Steering wrap */
+.steering-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.steer-svg {
+    width: 100%;
+    max-width: 90px;
+}
+.steer-bg { stroke: rgba(255,255,255,0.03); stroke-width: 5px; fill: none; }
+.needle-g { transform-origin: 50px 50px; }
+.needle-ln { stroke: var(--text); stroke-width: 3px; }
+.needle-dot { fill: var(--yellow); }
+
+/* Boost dial small */
+.boost-card-small {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.arc-wrap-small {
+    position: relative;
+    width: 100%;
+    max-width: 120px;
+}
+
+/* Helpers Grid */
+.helpers-grid {
+    flex: 1.2;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+}
+.helper-text-row {
+    display: flex;
+    justify-content: space-around;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    padding-bottom: 6px;
+}
+.helper-text-item {
+    text-align: center;
+}
+.helper-label {
+    display: block;
+    font-size: 8px;
+    color: var(--muted);
+    text-transform: uppercase;
+}
+.helper-val {
+    font-family: var(--fn-hud);
+    font-size: 20px;
+    font-weight: 900;
+}
+.purple-text { color: var(--purple); }
+.green-text  { color: var(--green); }
+
+.helper-gauges-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+}
+.mini-gauge {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px;
+    text-align: center;
+}
+.mini-label {
+    display: block;
+    font-size: 7px;
+    color: var(--muted);
+    text-transform: uppercase;
+}
+.mini-val {
+    font-family: var(--fn-hud);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* WS badge status */
+.ws-badge {
+    padding: 4px 10px;
+    font-family: var(--fn-hud);
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+.ws-badge.conn { background: rgba(41, 166, 74, 0.12); border: 1px solid var(--green); color: var(--green); }
+.ws-badge.disc { background: rgba(224, 47, 68, 0.12); border: 1px solid var(--red); color: var(--red); }
+
+/* Stuck Banner Overlay */
+.stuck-banner {
+    position: absolute;
+    bottom: 24%;
+    left: 19%;
+    transform: translateX(-50%);
+    background: rgba(224, 47, 68, 0.88);
+    border: 2px solid var(--red);
+    border-radius: 8px;
+    padding: 8px 16px;
+    color: #ffffff;
+    font-family: var(--fn-hud);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-shadow: 0 0 10px rgba(255,255,255,0.4);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    animation: stuckBlink 1.2s infinite;
+    pointer-events: auto;
+    z-index: 100;
+}
+.stuck-banner.hidden {
+    display: none !important;
+}
+@keyframes stuckBlink {
+    0%, 100% { opacity: 0.95; }
+    50% { opacity: 0.35; }
+}
+
+/* Cam Hint */
+.cam-hint {
+    position: absolute;
+    bottom: 8px;
+    right: 16px;
+    color: var(--muted);
+    font-size: 10px;
+    font-family: var(--fn-hud);
+}
