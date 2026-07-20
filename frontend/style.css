@@ -1,10 +1,10 @@
 /* ── Reset & Root ───────────────────────────────────────── */
 :root {
-    --bg:       #08080a;
-    --glass:    rgba(16, 16, 22, 0.76);
-    --border:   rgba(255, 255, 255, 0.08);
+    --bg:       #060608;
+    --glass:    rgba(10, 10, 14, 0.85);
+    --border:   rgba(255, 255, 255, 0.05);
     --text:     #f0f0f5;
-    --muted:    #6b6b7a;
+    --muted:    #8c8c92;
     --orange:   #ff9500;
     --yellow:   #f2cc0c;
     --red:      #e02f44;
@@ -151,40 +151,41 @@ html, body {
     display: flex;
     align-items: center;
     gap: 16px;
-    height: 38px;
-    background: rgba(255,255,255,0.01);
-    padding: 4px 12px;
+    height: 48px;
+    background: rgba(10, 10, 14, 0.4);
+    padding: 6px 16px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 .rpm-track-wrap {
     flex: 1;
 }
 .rpm-track-bg {
-    height: 18px;
-    background: #050507;
-    border-radius: 3px;
-    border: 1px solid rgba(255,255,255,0.05);
+    height: 24px;
+    background: #030304;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.03);
     position: relative;
     overflow: hidden;
 }
 .rpm-fill {
     position: absolute; top: 0; left: 0; height: 100%; width: 0%;
-    background: linear-gradient(to right, #444 0%, #aaa 50%, var(--orange) 75%, var(--red) 92%);
+    background: linear-gradient(to right, #ffffff 0%, #ffffff 30%, #f2cc0c 60%, #ff9500 80%, #e02f44 100%);
     z-index: 2;
-    transition: width 0.04s linear;
+    transition: width 0.05s ease-out;
 }
 .rpm-segments {
     position: absolute; inset: 0; z-index: 3;
-    background: repeating-linear-gradient(to right, transparent, transparent 4px, #050507 4px, #050507 6px);
+    background: repeating-linear-gradient(to right, transparent, transparent 4px, #030304 4px, #030304 6px);
 }
 .rpm-value-display {
-    width: 80px;
+    width: 90px;
     text-align: right;
 }
 .rpm-number {
     font-family: var(--fn-hud);
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 900;
     color: var(--red);
     text-shadow: 0 0 10px rgba(224,47,68,0.25);
@@ -211,18 +212,20 @@ html, body {
 .glass-card {
     background: var(--glass);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px;
+    border-radius: 12px;
+    padding: 14px;
     position: relative;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 255, 255, 0.02);
+    backdrop-filter: blur(12px);
 }
 .card-label {
     display: block;
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 700;
     color: var(--muted);
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 8px;
+    letter-spacing: 0.8px;
+    margin-bottom: 10px;
 }
 
 /* Speed Dial */
@@ -245,13 +248,13 @@ html, body {
 .arc-bg {
     fill: none;
     stroke: rgba(255,255,255,0.03);
-    stroke-width: 6;
+    stroke-width: 10;
 }
 .arc-fill {
     fill: none;
-    stroke-width: 6;
+    stroke-width: 10;
     stroke-linecap: round;
-    transition: stroke-dashoffset 0.08s linear;
+    transition: stroke-dashoffset 0.15s cubic-bezier(0.1, 0.8, 0.2, 1.0);
 }
 .orange-arc { stroke: var(--orange); }
 .blue-arc   { stroke: var(--blue); }
@@ -261,11 +264,11 @@ html, body {
     width: 100%;
     text-align: center;
     font-family: var(--fn-hud);
-    font-size: 34px;
+    font-size: 44px;
     font-weight: 900;
 }
 .arc-unit {
-    font-size: 12px;
+    font-size: 13px;
     font-family: var(--fn-ui);
     font-weight: 400;
     color: var(--muted);
@@ -346,34 +349,43 @@ html, body {
 /* Pedals wrap */
 .pedals-wrap-vertical {
     display: flex;
-    gap: 14px;
+    gap: 16px;
     justify-content: center;
     align-items: center;
     border-right: 1px solid rgba(255,255,255,0.03);
-    padding-right: 8px;
+    padding-right: 12px;
 }
 .pedal-col-vert {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+}
+.pedal-pct {
+    font-family: var(--fn-hud);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 2px;
 }
 .pedal-label {
-    font-size: 8px;
+    font-size: 9px;
     color: var(--muted);
     text-transform: uppercase;
+    font-weight: 600;
 }
 .pedal-bar-bg {
-    width: 14px;
-    height: 70px;
-    background: #050507;
-    border-radius: 3px;
-    border: 1px solid rgba(255,255,255,0.05);
+    width: 16px;
+    height: 90px;
+    background: #030304;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.03);
     position: relative;
     overflow: hidden;
 }
 .pedal-bar-fill {
     position: absolute; bottom: 0; width: 100%; height: 0%;
+    transition: height 0.08s ease-out;
 }
 .red-fill { background: linear-gradient(to top, #700a12, var(--red)); }
 .grn-fill { background: linear-gradient(to top, #0b601e, var(--green)); }
@@ -387,11 +399,14 @@ html, body {
 }
 .steer-svg {
     width: 100%;
-    max-width: 90px;
+    max-width: 110px;
 }
-.steer-bg { stroke: rgba(255,255,255,0.03); stroke-width: 5px; fill: none; }
-.needle-g { transform-origin: 50px 50px; }
-.needle-ln { stroke: var(--text); stroke-width: 3px; }
+.steer-bg { stroke: rgba(255,255,255,0.03); stroke-width: 8px; fill: none; }
+.needle-g {
+    transform-origin: 50px 50px;
+    transition: transform 0.15s cubic-bezier(0.1, 0.8, 0.2, 1.0);
+}
+.needle-ln { stroke: var(--text); stroke-width: 3.5px; }
 .needle-dot { fill: var(--yellow); }
 
 /* Boost dial small */

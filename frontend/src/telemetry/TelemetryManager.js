@@ -9,6 +9,8 @@ export class TelemetryManager {
         this.elGear     = document.getElementById('telemetry-gear');
         this.elThrottle = document.getElementById('throttle-fill');
         this.elBrake    = document.getElementById('brake-fill');
+        this.elThrottlePct = document.getElementById('throttle-pct');
+        this.elBrakePct    = document.getElementById('brake-pct');
         this.elSteering = document.getElementById('steering-needle');
         this.elWs       = document.getElementById('ws-status');
         this.elFuel     = document.getElementById('telemetry-fuel');
@@ -76,6 +78,8 @@ export class TelemetryManager {
         // Pedals
         this.elThrottle.style.height = `${p.throttle}%`;
         this.elBrake.style.height    = `${p.brake}%`;
+        if (this.elThrottlePct) this.elThrottlePct.textContent = `${Math.round(p.throttle)}%`;
+        if (this.elBrakePct) this.elBrakePct.textContent = `${Math.round(p.brake)}%`;
 
         // Steering needle — rotate around SVG point 50,50
         const ang = 90 + p.steering * 90;

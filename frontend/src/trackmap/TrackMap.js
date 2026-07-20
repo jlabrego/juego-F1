@@ -60,8 +60,8 @@ export class TrackMap {
         });
 
         // Determine scale to fit canvas with margin (preserving aspect ratio)
-        // Margin matches the 20px margin inside the 256x256 generated image
-        const margin = 20 * (this.canvas.width / 256);
+        // Reduced margin to expand track visual scale inside the minimap container
+        const margin = 6 * (this.canvas.width / 256);
         const worldWidth = maxX - minX;
         const worldHeight = maxZ - minZ;
 
