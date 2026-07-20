@@ -736,7 +736,7 @@ export class Environment {
                     // Determine starting lights gantry (lights node) position
                     let lightsObj = null;
                     gltf.scene.traverse(child => {
-                        if (child.name === "lights") {
+                        if (child.name === "thu3") {
                             lightsObj = child;
                         }
                     });
@@ -746,63 +746,117 @@ export class Environment {
                         lightsObj.getWorldPosition(lightsPos);
                     } else {
                         // Fallback to raw lights coordinate centered
-                        lightsPos.set(71.087 - center.x, 21.645 - center.y, -30.584 - center.z);
-                    }
-
-                    // 1. Scan across the X axis to locate the road mesh under the starting lights (gantry)
-                    let hitsXMeta = [];
-                    let sumYMeta = 0;
-                    for (let xOffset = -35; xOffset <= 35; xOffset += 0.2) {
-                        const scanX = lightsPos.x + xOffset;
-                        const rayOrigin = new THREE.Vector3(scanX, lightsPos.y + 5.0, lightsPos.z);
-                        const rayDir = new THREE.Vector3(0, -1, 0);
-                        const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
-                        const intersects = raycaster.intersectObject(roadMesh, true);
-                        if (intersects.length > 0) {
-                            hitsXMeta.push(scanX);
-                            sumYMeta += intersects[0].point.y;
-                        }
+                        lightsPos.set(127.634 - center.x, 15.119 - center.y, 154.909 - center.z);
                     }
 
                     let roadCenterPos = new THREE.Vector3();
                     let spawnPosition = null;
                     let spawnRotationY = 0;
                     let roadDir = new THREE.Vector3();
-                    let P_meta = null;
                     let P_back = null;
+                    let P_meta = null;
 
-                    if (hitsXMeta.length > 0) {
-                        const xCenter = (hitsXMeta[0] + hitsXMeta[hitsXMeta.length - 1]) / 2.0;
-                        const yCenter = sumYMeta / hitsXMeta.length;
-                        P_meta = new THREE.Vector3(xCenter, yCenter, lightsPos.z);
-                        roadCenterPos.copy(P_meta);
-                        
-                        // 2. Scan road centerline 5 meters behind the gantry (Z direction) to calculate road heading
-                        let hitsXBack = [];
-                        let sumYBack = 0;
-                        for (let xOffset = -35; xOffset <= 35; xOffset += 0.2) {
-                            const scanX = lightsPos.x + xOffset;
-                            const rayOrigin = new THREE.Vector3(scanX, lightsPos.y + 5.0, lightsPos.z - 5.0);
-                            const rayDir = new THREE.Vector3(0, -1, 0);
-                            const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
-                            const intersects = raycaster.intersectObject(roadMesh, true);
-                            if (intersects.length > 0) {
-                                hitsXBack.push(scanX);
-                                sumYBack += intersects[0].point.y;
-                            }
+                    // Determine closest road point to lightsPos
+                    let closestVertex = new THREE.Vector3();
+                    let minDistanceSq = Infinity;
+                    const tempV = new THREE.Vector3();
+                    for (let i = 0; i < posAttr.count; i++) {
+                        tempV.fromBufferAttribute(posAttr, i);
+                        tempV.applyMatrix4(roadMesh.matrixWorld);
+                        const distSq = tempV.distanceToSquared(lightsPos);
+                        if (distSq < minDistanceSq) {
+                            minDistanceSq = distSq;
+                            closestVertex.copy(tempV);
                         }
-                        
-                        if (hitsXBack.length > 0) {
-                            const xCenterBack = (hitsXBack[0] + hitsXBack[hitsXBack.length - 1]) / 2.0;
-                            const yCenterBack = sumYBack / hitsXBack.length;
-                            P_back = new THREE.Vector3(xCenterBack, yCenterBack, lightsPos.z - 5.0);
-                            
-                            // Direction vector points in the race direction (from P_back to P_meta)
-                            roadDir.subVectors(P_meta, P_back).normalize();
-                        } else {
-                            // Fallback to Z-axis forward direction
-                            roadDir.set(0.1214, 0, 0.9926).normalize();
+                    }
+
+                    // Scan centered around closestVertex to find road center and width
+                    let hitsZClose = [];
+                    let sumYZClose = 0;
+                    for (let zOffset = -25; zOffset <= 25; zOffset += 0.2) {
+                        const scanZ = closestVertex.z + zOffset;
+                        const rayOrigin = new THREE.Vector3(closestVertex.x, closestVertex.y + 5.0, scanZ);
+                        const rayDir = new THREE.Vector3(0, -1, 0);
+                        const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 20.0);
+                        const intersects = raycaster.intersectObject(roadMesh, true);
+                        if (intersects.length > 0) {
+                            hitsZClose.push(scanZ);
+                            sumYZClose += intersects[0].point.y;
                         }
+                    }
+
+                    let hitsXClose = [];
+                    let sumYXClose = 0;
+                    for (let xOffset = -25; xOffset <= 25; xOffset += 0.2) {
+                        const scanX = closestVertex.x + xOffset;
+                        const rayOrigin = new THREE.Vector3(scanX, closestVertex.y + 5.0, closestVertex.z);
+                        const rayDir = new THREE.Vector3(0, -1, 0);
+                        const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 20.0);
+                        const intersects = raycaster.intersectObject(roadMesh, true);
+                        if (intersects.length > 0) {
+                            hitsXClose.push(scanX);
+                            sumYXClose += intersects[0].point.y;
+                        }
+                    }
+
+                    const widthZ = hitsZClose.length > 0 ? (hitsZClose[hitsZClose.length - 1] - hitsZClose[0]) : Infinity;
+                    const widthX = hitsXClose.length > 0 ? (hitsXClose[hitsXClose.length - 1] - hitsXClose[0]) : Infinity;
+
+                    let isHorizontal = widthZ < widthX;
+                    let spawnXCenter = closestVertex.x;
+                    let spawnZCenter = closestVertex.z;
+
+                    if (isHorizontal) {
+                        // Road runs along X axis (Z is cross-section)
+                        const zCenter = (hitsZClose[0] + hitsZClose[hitsZClose.length - 1]) / 2.0;
+                        const yCenter = sumYZClose / hitsZClose.length;
+                        P_meta = new THREE.Vector3(closestVertex.x, yCenter, zCenter);
+                    } else {
+                        // Road runs along Z axis (X is cross-section)
+                        const xCenter = (hitsXClose[0] + hitsXClose[hitsXClose.length - 1]) / 2.0;
+                        const yCenter = sumYXClose / hitsXClose.length;
+                        P_meta = new THREE.Vector3(xCenter, yCenter, closestVertex.z);
+                    }
+                    roadCenterPos.copy(P_meta);
+
+                    // Load waypoints manually from independent configuration
+                    let waypoints = TRACK_WAYPOINTS["racetrack"];
+                    if (!waypoints || waypoints.length === 0) {
+                        // Fallback placeholder
+                        waypoints = [
+                            new THREE.Vector3(0 - center.x, spawnV.y, 150 - center.z),
+                            new THREE.Vector3(200 - center.x, spawnV.y, 0 - center.z),
+                            new THREE.Vector3(0 - center.x, spawnV.y, -150 - center.z),
+                            new THREE.Vector3(-200 - center.x, spawnV.y, 0 - center.z)
+                        ];
+                    } else {
+                        // Subtract full 3D center to align X, Y, Z with centered GLB
+                        waypoints = waypoints.map(p => new THREE.Vector3(p.x - center.x, p.y - center.y, p.z - center.z));
+                    }
+
+                    // Force Waypoint 0 to be exactly at the scanned road center under the starting gantry
+                    if (roadCenterPos && roadCenterPos.lengthSq() > 0) {
+                        waypoints[0].copy(roadCenterPos);
+                    }
+
+                    // Resolve the race direction vector from the closest waypoint loop flow
+                    let closestWpIdx = 0;
+                    let minWpDistSq = Infinity;
+                    for (let i = 0; i < waypoints.length; i++) {
+                        const distSq = waypoints[i].distanceToSquared(P_meta);
+                        if (distSq < minWpDistSq) {
+                            minWpDistSq = distSq;
+                            closestWpIdx = i;
+                        }
+                    }
+
+                    const nextWpIdx = (closestWpIdx + 1) % waypoints.length;
+                    const wpDir = new THREE.Vector3().subVectors(waypoints[nextWpIdx], waypoints[closestWpIdx]).normalize();
+
+                    if (isHorizontal) {
+                        roadDir.set(wpDir.x, 0, 0).normalize();
+                    } else {
+                        roadDir.set(0, 0, wpDir.z).normalize();
                     }
 
                     if (P_meta && roadDir.lengthSq() > 0) {
@@ -810,28 +864,48 @@ export class Environment {
                         const spawnDistance = 12.5;
                         spawnPosition = P_meta.clone().addScaledVector(roadDir, -spawnDistance);
                         
-                        // 4. Center spawn point horizontally on the track width at its Z coordinate
-                        let spawnHitsX = [];
+                        // 4. Center spawn point horizontally on the track width
+                        let spawnHits = [];
                         let spawnSumY = 0;
-                        for (let xOffset = -35; xOffset <= 35; xOffset += 0.2) {
-                            const scanX = spawnPosition.x + xOffset;
-                            const rayOrigin = new THREE.Vector3(scanX, lightsPos.y + 5.0, spawnPosition.z);
-                            const rayDir = new THREE.Vector3(0, -1, 0);
-                            const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
-                            const intersects = raycaster.intersectObject(roadMesh, true);
-                            if (intersects.length > 0) {
-                                spawnHitsX.push(scanX);
-                                spawnSumY += intersects[0].point.y;
+
+                        if (isHorizontal) {
+                            for (let zOffset = -25; zOffset <= 25; zOffset += 0.2) {
+                                const scanZ = spawnPosition.z + zOffset;
+                                const rayOrigin = new THREE.Vector3(spawnPosition.x, P_meta.y + 5.0, scanZ);
+                                const rayDir = new THREE.Vector3(0, -1, 0);
+                                const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
+                                const intersects = raycaster.intersectObject(roadMesh, true);
+                                if (intersects.length > 0) {
+                                    spawnHits.push(scanZ);
+                                    spawnSumY += intersects[0].point.y;
+                                }
                             }
-                        }
-                        
-                        let spawnXCenter = spawnPosition.x;
-                        if (spawnHitsX.length > 0) {
-                            spawnXCenter = (spawnHitsX[0] + spawnHitsX[spawnHitsX.length - 1]) / 2.0;
-                            spawnPosition.x = spawnXCenter;
-                            spawnPosition.y = (spawnSumY / spawnHitsX.length) + 0.45;
+                            if (spawnHits.length > 0) {
+                                spawnZCenter = (spawnHits[0] + spawnHits[spawnHits.length - 1]) / 2.0;
+                                spawnPosition.z = spawnZCenter;
+                                spawnPosition.y = (spawnSumY / spawnHits.length) + 0.45;
+                            } else {
+                                spawnPosition.y = roadCenterPos.y + 0.45;
+                            }
                         } else {
-                            spawnPosition.y = roadCenterPos.y + 0.45;
+                            for (let xOffset = -25; xOffset <= 25; xOffset += 0.2) {
+                                const scanX = spawnPosition.x + xOffset;
+                                const rayOrigin = new THREE.Vector3(scanX, P_meta.y + 5.0, spawnPosition.z);
+                                const rayDir = new THREE.Vector3(0, -1, 0);
+                                const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
+                                const intersects = raycaster.intersectObject(roadMesh, true);
+                                if (intersects.length > 0) {
+                                    spawnHits.push(scanX);
+                                    spawnSumY += intersects[0].point.y;
+                                }
+                            }
+                            if (spawnHits.length > 0) {
+                                spawnXCenter = (spawnHits[0] + spawnHits[spawnHits.length - 1]) / 2.0;
+                                spawnPosition.x = spawnXCenter;
+                                spawnPosition.y = (spawnSumY / spawnHits.length) + 0.45;
+                            } else {
+                                spawnPosition.y = roadCenterPos.y + 0.45;
+                            }
                         }
                         
                         // 5. Calculate spawn rotation
@@ -855,14 +929,15 @@ export class Environment {
                         }
 
                         // Check 2: Centered on asphalt
-                        if (spawnHitsX.length > 0) {
-                            if (Math.abs(spawnPosition.x - spawnXCenter) > 0.3) {
+                        if (spawnHits.length > 0) {
+                            const offset = isHorizontal ? Math.abs(spawnPosition.z - spawnZCenter) : Math.abs(spawnPosition.x - spawnXCenter);
+                            if (offset > 0.3) {
                                 verificationPassed = false;
-                                diagnosticMsg += `\n- Check 2 Failed: Spawn position is offset from road centerline by ${Math.abs(spawnPosition.x - spawnXCenter).toFixed(2)}m (expected < 0.3m).`;
+                                diagnosticMsg += `\n- Check 2 Failed: Spawn position is offset from road centerline by ${offset.toFixed(2)}m (expected < 0.3m).`;
                             }
                         } else {
                             verificationPassed = false;
-                            diagnosticMsg += "\n- Check 2 Failed: Could not determine road width at spawn Z.";
+                            diagnosticMsg += "\n- Check 2 Failed: Could not determine road width at spawn Z/X.";
                         }
 
                         // Check 3: No barrier ahead
@@ -878,10 +953,13 @@ export class Environment {
                             diagnosticMsg += `\n- Check 3 Failed: Barrier detected ${barrierHits[0].distance.toFixed(2)}m ahead of vehicle (Object: ${barrierHits[0].object.name}).`;
                         }
 
-                        // Check 4: Heading direction is forward (increasing Z)
-                        if (roadDir.z < 0.5) {
+                        // Check 4: Heading direction is forward (aligns with spline flow)
+                        const splineTangent = this.loadedCurve ? this.loadedCurve.getTangent(0.0) : new THREE.Vector3(0, 0, -1);
+                        const forwardTangent = splineTangent.clone().negate();
+                        const alignment = roadDir.dot(forwardTangent);
+                        if (alignment < 0.5) {
                             verificationPassed = false;
-                            diagnosticMsg += `\n- Check 4 Failed: Yaw heading vector points backwards or sideways (Z: ${roadDir.z.toFixed(3)}, expected > 0.5).`;
+                            diagnosticMsg += `\n- Check 4 Failed: Heading vector does not align with spline flow (dot product: ${alignment.toFixed(3)}, expected > 0.5).`;
                         }
 
                         if (verificationPassed) {
@@ -905,26 +983,6 @@ export class Environment {
                         spawnPosition = spawnV.clone();
                         spawnPosition.y += 0.45;
                         spawnRotationY = 0;
-                    }
-
-                    // Load waypoints manually from independent configuration
-                    let waypoints = TRACK_WAYPOINTS["racetrack"];
-                    if (!waypoints || waypoints.length === 0) {
-                        // Fallback placeholder
-                        waypoints = [
-                            new THREE.Vector3(0 - center.x, spawnPosition.y, 150 - center.z),
-                            new THREE.Vector3(200 - center.x, spawnPosition.y, 0 - center.z),
-                            new THREE.Vector3(0 - center.x, spawnPosition.y, -150 - center.z),
-                            new THREE.Vector3(-200 - center.x, spawnPosition.y, 0 - center.z)
-                        ];
-                    } else {
-                        // Subtract full 3D center to align X, Y, Z with centered GLB
-                        waypoints = waypoints.map(p => new THREE.Vector3(p.x - center.x, p.y - center.y, p.z - center.z));
-                    }
-
-                    // Force Waypoint 0 to be exactly at the scanned road center under the starting gantry
-                    if (roadCenterPos && roadCenterPos.lengthSq() > 0) {
-                        waypoints[0].copy(roadCenterPos);
                     }
 
                     // Ground all waypoints on the road/ground meshes to match the 3D track elevation profile

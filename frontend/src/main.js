@@ -48,11 +48,12 @@ window.addEventListener('keydown', e => {
         console.log(`\n=== CURRENT VEHICLE POSITION (RAW) ===\nCopy & paste this into trackWaypoints.js:\n\nspawnPosition: { x: ${rawX.toFixed(2)}, y: ${rawY.toFixed(2)}, z: ${rawZ.toFixed(2)} },\nspawnRotationY: ${yaw.toFixed(4)}\n======================================\n`);
     }
     if (e.key === 't' || e.key === 'T') {
-        // Teleport to the beginning of the main straight (raw: -95.0, 0.15, 150.0)
-        const targetX = -95.0 - env.centerOffset.x;
-        const targetY = 0.15;
-        const targetZ = 150.0 - env.centerOffset.z;
-        const targetYaw = -Math.PI / 2; // facing +X (heading right)
+        // Teleport to the starting grid position (raw spawnPosition)
+        if (!env.centerOffset) return;
+        const targetX = 140.134 - env.centerOffset.x;
+        const targetY = 11.0 - env.centerOffset.y; // slightly above road to prevent floor clip
+        const targetZ = 169.031 - env.centerOffset.z;
+        const targetYaw = -Math.PI / 2; // facing -X (heading left, towards the gantry)
         
         car.mesh.position.set(targetX, targetY, targetZ);
         car.mesh.rotation.set(0, targetYaw, 0);
@@ -63,7 +64,7 @@ window.addEventListener('keydown', e => {
         physics.stuckTimer = 0;
         physics.isStuck = false;
         
-        console.log(`[Teleport] Vehicle temporarily moved to the beginning of the main straight: (${targetX.toFixed(2)}, ${targetY.toFixed(2)}, ${targetZ.toFixed(2)})`);
+        console.log(`[Teleport] Vehicle moved to starting grid slot: (${targetX.toFixed(2)}, ${targetY.toFixed(2)}, ${targetZ.toFixed(2)})`);
     }
 });
 
