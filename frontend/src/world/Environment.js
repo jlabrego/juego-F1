@@ -733,47 +733,178 @@ export class Environment {
                     const spawnV = new THREE.Vector3().fromBufferAttribute(posAttr, 0);
                     spawnV.applyMatrix4(roadMesh.matrixWorld);
                     
-                    // Determine Spawn Position and Spawn Rotation (Yaw Y) according to hierarchy
-                    let spawnPosition = null;
-                    let spawnRotationY = 0;
-
-                    // Priority 1: Check GLB for "spawn" or "start" node
-                    let glbSpawnObj = null;
+                    // Determine starting lights gantry (lights node) position
+                    let lightsObj = null;
                     gltf.scene.traverse(child => {
-                        const nameLower = child.name.toLowerCase();
-                        if (nameLower === "spawn" || nameLower === "start") {
-                            glbSpawnObj = child;
+                        if (child.name === "lights") {
+                            lightsObj = child;
                         }
                     });
 
-                    if (glbSpawnObj) {
-                        glbSpawnObj.updateMatrixWorld(true);
-                        spawnPosition = glbSpawnObj.getWorldPosition(new THREE.Vector3());
+                    const lightsPos = new THREE.Vector3();
+                    if (lightsObj) {
+                        lightsObj.getWorldPosition(lightsPos);
+                    } else {
+                        // Fallback to raw lights coordinate centered
+                        lightsPos.set(71.087 - center.x, 21.645 - center.y, -30.584 - center.z);
+                    }
+
+                    // 1. Scan across the X axis to locate the road mesh under the starting lights (gantry)
+                    let hitsXMeta = [];
+                    let sumYMeta = 0;
+                    for (let xOffset = -35; xOffset <= 35; xOffset += 0.2) {
+                        const scanX = lightsPos.x + xOffset;
+                        const rayOrigin = new THREE.Vector3(scanX, lightsPos.y + 5.0, lightsPos.z);
+                        const rayDir = new THREE.Vector3(0, -1, 0);
+                        const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
+                        const intersects = raycaster.intersectObject(roadMesh, true);
+                        if (intersects.length > 0) {
+                            hitsXMeta.push(scanX);
+                            sumYMeta += intersects[0].point.y;
+                        }
+                    }
+
+                    let roadCenterPos = new THREE.Vector3();
+                    let spawnPosition = null;
+                    let spawnRotationY = 0;
+                    let roadDir = new THREE.Vector3();
+                    let P_meta = null;
+                    let P_back = null;
+
+                    if (hitsXMeta.length > 0) {
+                        const xCenter = (hitsXMeta[0] + hitsXMeta[hitsXMeta.length - 1]) / 2.0;
+                        const yCenter = sumYMeta / hitsXMeta.length;
+                        P_meta = new THREE.Vector3(xCenter, yCenter, lightsPos.z);
+                        roadCenterPos.copy(P_meta);
                         
-                        // Extract Yaw Y rotation from Quaternion
-                        const quat = glbSpawnObj.getWorldQuaternion(new THREE.Quaternion());
-                        const euler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
-                        spawnRotationY = euler.y;
+                        // 2. Scan road centerline 5 meters behind the gantry (Z direction) to calculate road heading
+                        let hitsXBack = [];
+                        let sumYBack = 0;
+                        for (let xOffset = -35; xOffset <= 35; xOffset += 0.2) {
+                            const scanX = lightsPos.x + xOffset;
+                            const rayOrigin = new THREE.Vector3(scanX, lightsPos.y + 5.0, lightsPos.z - 5.0);
+                            const rayDir = new THREE.Vector3(0, -1, 0);
+                            const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
+                            const intersects = raycaster.intersectObject(roadMesh, true);
+                            if (intersects.length > 0) {
+                                hitsXBack.push(scanX);
+                                sumYBack += intersects[0].point.y;
+                            }
+                        }
                         
-                        console.log(`Spawn loaded from GLB Object "${glbSpawnObj.name}":`, spawnPosition, `Yaw Y: ${spawnRotationY}`);
-                    } 
-                    // Priority 2: Check JS Configuration (e.g. TRACK_CONFIGS["racetrack"])
-                    else if (TRACK_CONFIGS && TRACK_CONFIGS["racetrack"]) {
-                        const conf = TRACK_CONFIGS["racetrack"];
-                        spawnPosition = new THREE.Vector3(
-                            conf.spawnPosition.x - center.x,
-                            conf.spawnPosition.y - center.y,
-                            conf.spawnPosition.z - center.z
+                        if (hitsXBack.length > 0) {
+                            const xCenterBack = (hitsXBack[0] + hitsXBack[hitsXBack.length - 1]) / 2.0;
+                            const yCenterBack = sumYBack / hitsXBack.length;
+                            P_back = new THREE.Vector3(xCenterBack, yCenterBack, lightsPos.z - 5.0);
+                            
+                            // Direction vector points in the race direction (from P_back to P_meta)
+                            roadDir.subVectors(P_meta, P_back).normalize();
+                        } else {
+                            // Fallback to Z-axis forward direction
+                            roadDir.set(0.1214, 0, 0.9926).normalize();
+                        }
+                    }
+
+                    if (P_meta && roadDir.lengthSq() > 0) {
+                        // 3. Retrocede 12.5 meters upstream (behind the gantry) along the roadDir vector
+                        const spawnDistance = 12.5;
+                        spawnPosition = P_meta.clone().addScaledVector(roadDir, -spawnDistance);
+                        
+                        // 4. Center spawn point horizontally on the track width at its Z coordinate
+                        let spawnHitsX = [];
+                        let spawnSumY = 0;
+                        for (let xOffset = -35; xOffset <= 35; xOffset += 0.2) {
+                            const scanX = spawnPosition.x + xOffset;
+                            const rayOrigin = new THREE.Vector3(scanX, lightsPos.y + 5.0, spawnPosition.z);
+                            const rayDir = new THREE.Vector3(0, -1, 0);
+                            const raycaster = new THREE.Raycaster(rayOrigin, rayDir, 0, 35.0);
+                            const intersects = raycaster.intersectObject(roadMesh, true);
+                            if (intersects.length > 0) {
+                                spawnHitsX.push(scanX);
+                                spawnSumY += intersects[0].point.y;
+                            }
+                        }
+                        
+                        let spawnXCenter = spawnPosition.x;
+                        if (spawnHitsX.length > 0) {
+                            spawnXCenter = (spawnHitsX[0] + spawnHitsX[spawnHitsX.length - 1]) / 2.0;
+                            spawnPosition.x = spawnXCenter;
+                            spawnPosition.y = (spawnSumY / spawnHitsX.length) + 0.45;
+                        } else {
+                            spawnPosition.y = roadCenterPos.y + 0.45;
+                        }
+                        
+                        // 5. Calculate spawn rotation
+                        spawnRotationY = Math.atan2(roadDir.x, roadDir.z);
+
+                        // 6. Verification Suite
+                        let verificationPassed = true;
+                        let diagnosticMsg = "";
+
+                        // Check 1: Belongs to road mesh
+                        const roadRay = new THREE.Raycaster(
+                            new THREE.Vector3(spawnPosition.x, spawnPosition.y + 5.0, spawnPosition.z),
+                            new THREE.Vector3(0, -1, 0),
+                            0,
+                            10.0
                         );
-                        spawnRotationY = conf.spawnRotationY;
-                        console.log("Spawn loaded from JS Configuration (Centered):", spawnPosition, `Yaw Y: ${spawnRotationY}`);
-                    } 
-                    // Priority 3: Fallback to first vertex of road mesh
-                    else {
+                        const roadHits = roadRay.intersectObject(roadMesh, true);
+                        if (roadHits.length === 0) {
+                            verificationPassed = false;
+                            diagnosticMsg += "\n- Check 1 Failed: Spawn position is not on the 'road' mesh.";
+                        }
+
+                        // Check 2: Centered on asphalt
+                        if (spawnHitsX.length > 0) {
+                            if (Math.abs(spawnPosition.x - spawnXCenter) > 0.3) {
+                                verificationPassed = false;
+                                diagnosticMsg += `\n- Check 2 Failed: Spawn position is offset from road centerline by ${Math.abs(spawnPosition.x - spawnXCenter).toFixed(2)}m (expected < 0.3m).`;
+                            }
+                        } else {
+                            verificationPassed = false;
+                            diagnosticMsg += "\n- Check 2 Failed: Could not determine road width at spawn Z.";
+                        }
+
+                        // Check 3: No barrier ahead
+                        const barrierRay = new THREE.Raycaster(
+                            new THREE.Vector3(spawnPosition.x, spawnPosition.y, spawnPosition.z),
+                            roadDir,
+                            0,
+                            10.0
+                        );
+                        const barrierHits = barrierRay.intersectObjects(wallMeshes, true);
+                        if (barrierHits.length > 0) {
+                            verificationPassed = false;
+                            diagnosticMsg += `\n- Check 3 Failed: Barrier detected ${barrierHits[0].distance.toFixed(2)}m ahead of vehicle (Object: ${barrierHits[0].object.name}).`;
+                        }
+
+                        // Check 4: Heading direction is forward (increasing Z)
+                        if (roadDir.z < 0.5) {
+                            verificationPassed = false;
+                            diagnosticMsg += `\n- Check 4 Failed: Yaw heading vector points backwards or sideways (Z: ${roadDir.z.toFixed(3)}, expected > 0.5).`;
+                        }
+
+                        if (verificationPassed) {
+                            console.log(`%c[Spawn Verification Passed] 
+  - Position: [${spawnPosition.x.toFixed(3)}, ${spawnPosition.y.toFixed(3)}, ${spawnPosition.z.toFixed(3)}]
+  - Rotation Yaw: ${spawnRotationY.toFixed(4)} rad
+  - Forward Dir: [${roadDir.x.toFixed(3)}, ${roadDir.y.toFixed(3)}, ${roadDir.z.toFixed(3)}]`, "color: #00ff00");
+                        } else {
+                            console.error(`[Spawn Verification Failed] Diagnostic report:${diagnosticMsg}\nResetting to default fallback.`);
+                            verificationPassed = false;
+                        }
+
+                        if (!verificationPassed) {
+                            // Fallback
+                            spawnPosition = spawnV.clone();
+                            spawnPosition.y += 0.45;
+                            spawnRotationY = 0;
+                        }
+                    } else {
+                        // Fallback
                         spawnPosition = spawnV.clone();
                         spawnPosition.y += 0.45;
                         spawnRotationY = 0;
-                        console.log("Spawn loaded from first road vertex (Fallback):", spawnPosition);
                     }
 
                     // Load waypoints manually from independent configuration
@@ -789,6 +920,11 @@ export class Environment {
                     } else {
                         // Subtract full 3D center to align X, Y, Z with centered GLB
                         waypoints = waypoints.map(p => new THREE.Vector3(p.x - center.x, p.y - center.y, p.z - center.z));
+                    }
+
+                    // Force Waypoint 0 to be exactly at the scanned road center under the starting gantry
+                    if (roadCenterPos && roadCenterPos.lengthSq() > 0) {
+                        waypoints[0].copy(roadCenterPos);
                     }
 
                     // Ground all waypoints on the road/ground meshes to match the 3D track elevation profile

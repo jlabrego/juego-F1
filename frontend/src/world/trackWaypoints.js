@@ -8,7 +8,7 @@ import * as THREE from 'three';
  */
 export const TRACK_WAYPOINTS = {
     "racetrack": [
-        new THREE.Vector3(53.25, 0, -28.55),  // Waypoint 0: Coincides with visual start/finish line
+        new THREE.Vector3(58.0, 0, -30.58),  // Waypoint 0: Coincides with the visual starting lights gantry
         new THREE.Vector3(0, 0, -150),        // Waypoint 1
         new THREE.Vector3(-100, 0, -150),     // Waypoint 2
         new THREE.Vector3(-200, 0, -100),     // Waypoint 3
@@ -25,9 +25,9 @@ export const TRACK_WAYPOINTS = {
 
 export const TRACK_CONFIGS = {
     "racetrack": {
-        // Positioned 35m before the starting lights (71.087, 21.645, -30.584) on the main straight,
-        // centered in the lane on the asphalt, facing forward along the straight
-        spawnPosition: { x: 49.0, y: 3.49, z: -63.29 },
+        // Positioned 45m before the starting lights gantry (58.0, 3.49, -30.58) on the main straight,
+        // centered exactly in the lane on the asphalt, facing forward along the straight
+        spawnPosition: { x: 52.54, y: 3.49, z: -75.25 },
         spawnRotationY: 0.1218
     }
 };
