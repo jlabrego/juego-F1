@@ -248,7 +248,7 @@ export class VehiclePhysics {
             
             // Invert steering rotation direction when reversing to feel natural
             const dirSign = (this.gear === 'R') ? -1 : 1;
-            this.car.mesh.rotation.y -= turnRatio * steeringInput * dirSign;
+            this.car.mesh.rotation.y += turnRatio * steeringInput * dirSign;
         }
 
         // ── RPM & Gears ──

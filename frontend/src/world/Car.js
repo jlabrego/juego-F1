@@ -246,7 +246,7 @@ export class Car {
             // Rolling: negative rotation because of cylinder orientation
             w.mesh.rotation.z -= speed * dt * 2.8;
             // Front wheel steering
-            if (w.front) w.mesh.rotation.y = steer * -0.3;
+            if (w.front) w.mesh.rotation.y = steer * 0.3;
         });
 
         // Roll and steer the 2024 Red Bull RB20 wheels
@@ -254,11 +254,11 @@ export class Car {
         const spinDelta = speed * dt * 8.0; // speed to spin angular velocity factor
         if (this.wheelLF) {
             this.wheelLF.rotation.x += spinDelta;
-            this.wheelLF.rotation.y = steer * 0.35;
+            this.wheelLF.rotation.y = steer * -0.35;
         }
         if (this.wheelRF) {
             this.wheelRF.rotation.x += spinDelta;
-            this.wheelRF.rotation.y = steer * 0.35;
+            this.wheelRF.rotation.y = steer * -0.35;
         }
         if (this.wheelRR) {
             this.wheelRR.rotation.x += spinDelta;
