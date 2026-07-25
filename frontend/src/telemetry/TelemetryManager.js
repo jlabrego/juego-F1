@@ -96,10 +96,25 @@ export class TelemetryManager {
         if (this.connected && this.ws.readyState === WebSocket.OPEN) {
             const cm = p.car.mesh;
             this.ws.send(JSON.stringify({
-                ts: Date.now(), speed: speedKmh, rpm: rpmFloor,
-                gear: typeof p.gear === 'number' ? p.gear : 0,
-                throttle: p.throttle, brake: p.brake, steering: p.steering,
-                x: cm.position.x, y: cm.position.y, z: cm.position.z, ry: cm.rotation.y
+                timestamp: Date.now(),
+                speed: speedKmh,
+                rpm: rpmFloor,
+                gear: p.gear,
+                throttle: p.throttle,
+                brake: p.brake,
+                steering: p.steering,
+                posX: cm.position.x,
+                posY: cm.position.y,
+                posZ: cm.position.z,
+                rotY: cm.rotation.y,
+                // Autopilot telemetry parameters for Phase 2
+                autopilotActive: p.autonomousMode ? 1 : 0,
+                autopilotMode: p.reasoningData ? p.reasoningData.mode : "MANUAL",
+                autopilotLatency: p.reasoningData ? p.reasoningData.latency : 0,
+                autopilotReasoning: p.reasoningData ? p.reasoningData.reasoning : "",
+                progressPercent: p.progressPercent || 0,
+                currentWaypoint: p.currentWaypoint || 0,
+                distanceRemaining: p.distanceRemaining || 0
             }));
         }
     }

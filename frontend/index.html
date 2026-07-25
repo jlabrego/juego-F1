@@ -91,8 +91,16 @@
     <div class="dashboard-container">
         <!-- HEADER -->
         <header class="db-header">
-            <div class="db-title">General / ACC Basic</div>
-            <div id="ws-status" class="ws-badge disc">⬤ Disc</div>
+            <div class="db-title-group">
+                <span class="db-brand">APEX TELEMETRY</span>
+                <div class="db-mode-tabs">
+                    <button id="btn-manual" class="tab-btn active">⬤ MANUAL HUD</button>
+                    <button id="btn-autopilot" class="tab-btn">⬤ NVIDIA ALPAMAYO AI</button>
+                </div>
+            </div>
+            <div class="header-right">
+                <div id="ws-status" class="ws-badge disc">⬤ Disc</div>
+            </div>
         </header>
 
         <!-- MAIN LAYOUT GRID -->
@@ -117,7 +125,7 @@
             </section>
 
             <!-- TELEMETRY CONTENT PANELS (Columns 2, 3, 4) -->
-            <section class="telemetry-panels">
+            <section class="telemetry-panels" id="manual-dashboard">
                 
                 <!-- TOP ROW: RPM BAR -->
                 <div class="rpm-bar-row">
@@ -262,6 +270,119 @@
                         </div>
                     </div>
                     
+                </div>
+            </section>
+
+            <!-- GRAFANA AUTOPILOT DASHBOARD -->
+            <section class="telemetry-panels grafana-dashboard hidden" id="autopilot-dashboard">
+                <!-- ROW 1: STATS GRID -->
+                <div class="grafana-stats-row">
+                    <div class="grafana-stat-card border-green">
+                        <span class="grafana-stat-label">ESTADO DE AUTOPILOTO IA</span>
+                        <span class="grafana-stat-val text-green glow-green" id="gf-ai-state">ACTIVO</span>
+                    </div>
+                    <div class="grafana-stat-card border-blue">
+                        <span class="grafana-stat-label">LATENCIA VLA</span>
+                        <span class="grafana-stat-val text-blue" id="gf-ai-latency">42 <small>ms</small></span>
+                    </div>
+                    <div class="grafana-stat-card border-orange">
+                        <span class="grafana-stat-label">VELOCIDAD OBJETIVO</span>
+                        <span class="grafana-stat-val text-orange" id="gf-ai-target">245 <small>km/h</small></span>
+                    </div>
+                    <div class="grafana-stat-card border-yellow">
+                        <span class="grafana-stat-label">SUPERFICIE DE PISTA</span>
+                        <span class="grafana-stat-val text-yellow" id="gf-ai-surface">PISTA</span>
+                    </div>
+                    <div class="grafana-stat-card border-purple">
+                        <span class="grafana-stat-label">DESVIACIÓN LATERAL</span>
+                        <span class="grafana-stat-val text-purple" id="gf-ai-deviation">0.12 <small>m</small></span>
+                    </div>
+                </div>
+
+                <!-- ROW 2: TIME-SERIES AND LOGS -->
+                <div class="grafana-row-two">
+                    <!-- Left: Time Series Charts -->
+                    <div class="grafana-panel chart-panel">
+                        <div class="grafana-panel-header">
+                            <span class="panel-title">Historial de Métricas en Tiempo Real</span>
+                        </div>
+                        <div class="grafana-panel-body">
+                            <canvas id="grafana-chart" style="width: 100%; height: 100%; display: block;"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Right: Alpamayo Reasoning Console -->
+                    <div class="grafana-panel console-panel">
+                        <div class="grafana-panel-header">
+                            <span class="panel-title">Consola de Razonamiento NVIDIA Alpamayo 10B VLA</span>
+                            <span class="gf-latency-badge" id="gf-console-fps">Inferencia: En Vivo</span>
+                        </div>
+                        <div class="grafana-panel-body" id="gf-reasoning-console">
+                            <!-- scrolling logs -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ROW 3: ACTUATORS AND PARAMETERS -->
+                <div class="grafana-row-three">
+                    <!-- Actuators Panel -->
+                    <div class="grafana-panel actuators-panel">
+                        <div class="grafana-panel-header">
+                            <span class="panel-title">Actuadores de IA (Interfaz F1)</span>
+                        </div>
+                        <div class="grafana-panel-body actuators-grid">
+                            <div class="actuator-item">
+                                <div class="actuator-header">
+                                    <span>Acelerador (Gas)</span>
+                                    <span id="gf-throttle-txt" class="val-grn">0%</span>
+                                </div>
+                                <div class="gf-progress-bg"><div id="gf-throttle-bar" class="gf-progress-bar grn-fill" style="width: 0%"></div></div>
+                            </div>
+                            <div class="actuator-item">
+                                <div class="actuator-header">
+                                    <span>Freno</span>
+                                    <span id="gf-brake-txt" class="val-red">0%</span>
+                                </div>
+                                <div class="gf-progress-bg"><div id="gf-brake-bar" class="gf-progress-bar red-fill" style="width: 0%"></div></div>
+                            </div>
+                            <div class="actuator-item flex-steer">
+                                <div class="actuator-header">
+                                    <span>Volante de Dirección</span>
+                                    <span id="gf-steer-txt">0.00</span>
+                                </div>
+                                <div class="gf-steer-visual-container">
+                                    <div class="gf-steer-gauge">
+                                        <div class="gf-steer-needle" id="gf-steer-needle"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Environment & Vehicle State -->
+                    <div class="grafana-panel state-panel">
+                        <div class="grafana-panel-header">
+                            <span class="panel-title">Vectores de Percepción VLA</span>
+                        </div>
+                        <div class="grafana-panel-body state-metrics-grid">
+                            <div class="state-metric-item">
+                                <span class="state-lbl">Curvatura Siguiente</span>
+                                <span class="state-val" id="gf-curvature-val">0.000 <small>rad</small></span>
+                            </div>
+                            <div class="state-metric-item">
+                                <span class="state-lbl">Velocidad Actual</span>
+                                <span class="state-val text-green" id="gf-speed-val">0 <small>km/h</small></span>
+                            </div>
+                            <div class="state-metric-item">
+                                <span class="state-lbl">RPM del Motor</span>
+                                <span class="state-val text-red" id="gf-rpm-val">800 <small>RPM</small></span>
+                            </div>
+                            <div class="state-metric-item">
+                                <span class="state-lbl">Marcha Activa</span>
+                                <span class="state-val text-yellow" id="gf-gear-val">N</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </section>
         </main>

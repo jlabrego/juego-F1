@@ -18,17 +18,21 @@ var upgrader = websocket.Upgrader{
 
 // TelemetryPayload represents the structure we receive from the frontend
 type TelemetryPayload struct {
-	Timestamp int64   `json:"timestamp"`
-	Speed     int     `json:"speed"`
-	RPM       int     `json:"rpm"`
-	Gear      interface{} `json:"gear"` // can be int or string "N"
-	Throttle  int     `json:"throttle"`
-	Brake     int     `json:"brake"`
-	Steering  float64 `json:"steering"`
-	PosX      float64 `json:"posX"`
-	PosY      float64 `json:"posY"`
-	PosZ      float64 `json:"posZ"`
-	RotY      float64 `json:"rotY"`
+	Timestamp          int64       `json:"timestamp"`
+	Speed              int         `json:"speed"`
+	RPM                int         `json:"rpm"`
+	Gear               interface{} `json:"gear"` // can be int or string "N"
+	Throttle           int         `json:"throttle"`
+	Brake              int         `json:"brake"`
+	Steering           float64     `json:"steering"`
+	PosX               float64     `json:"posX"`
+	PosY               float64     `json:"posY"`
+	PosZ               float64     `json:"posZ"`
+	RotY               float64     `json:"rotY"`
+	AutopilotActive    int         `json:"autopilotActive"`
+	AutopilotMode      string      `json:"autopilotMode"`
+	AutopilotLatency   int         `json:"autopilotLatency"`
+	AutopilotReasoning string      `json:"autopilotReasoning"`
 }
 
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +45,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	log.Println("Client connected to telemetry stream")
 
+	messageCount := 0
 	for {
 		_, message, err := conn.ReadMessage()
 		if err != nil {
@@ -55,9 +60,16 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		// Here we would typically broadcast to other clients or save to DB.
-		// For now, we will just optionally print stats every few seconds to avoid console spam.
-		// In a real scenario, this would be pushed to Grafana/Prometheus.
+		messageCount++
+		if messageCount%150 == 0 {
+			if payload.AutopilotActive == 1 {
+				log.Printf("[Autopilot Active] Speed: %d km/h | Mode: %s | Latency: %d ms | Reasoning: %s\n",
+					payload.Speed, payload.AutopilotMode, payload.AutopilotLatency, payload.AutopilotReasoning)
+			} else {
+				log.Printf("[Manual Mode] Speed: %d km/h | Gear: %v | PosX: %.2f | PosZ: %.2f\n",
+					payload.Speed, payload.Gear, payload.PosX, payload.PosZ)
+			}
+		}
 	}
 	log.Println("Client disconnected")
 }

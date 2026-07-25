@@ -639,6 +639,9 @@ export class Environment {
         // Update physics collision spline
         this.physics.collisionSystem.updateCurve(this.loadedCurve);
         
+        // Save track length to physics
+        this.physics.trackLength = this.getTrackLength();
+        
         // Update track minimap
         this.trackMap.updateCurve(this.loadedCurve);
         
