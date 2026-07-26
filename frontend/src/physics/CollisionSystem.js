@@ -79,6 +79,8 @@ export class CollisionSystem {
         // Disabled for the new Racetrack.glb circuit to allow free driving on the road mesh
         return { collided: false };
 
+        let closestSample = null;
+        let minDistSq = Infinity;
         for (let i = 0; i < this.sampleCount; i++) {
             const s = this.samples[i];
             const dx = carPos.x - s.pos.x;

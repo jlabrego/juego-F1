@@ -791,7 +791,7 @@ export class VehiclePhysics {
             const clampedSteer = Math.max(-maxSteerLimit, Math.min(maxSteerLimit, steerObjetivo));
             
             if (typeof this.autoSteer === 'undefined') this.autoSteer = 0;
-            this.autoSteer += (clampedSteer - this.autoSteer) * dt * 2.5;
+            this.autoSteer += (clampedSteer - this.autoSteer) * dt * 8.0;
             this.steering = this.autoSteer;
 
             this.throttle = 35.0; // Crawl throttle
@@ -822,7 +822,8 @@ export class VehiclePhysics {
 
         // SEGUIR_LINEA & APROXIMACION_CURVA STATES
 
-        // 3. Advance targetWaypointIndex based on Pure Pursuit Lookahead Distance
+        // 3. Reset targetWaypointIndex to closestIdx to prevent desynchronization, then search forward
+        this.targetWaypointIndex = closestIdx;
         const lookaheadDist = 8.0 + this.speed * 0.45;
         let targetPt = this.waypoints[this.targetWaypointIndex].pos;
         let dist = this.car.mesh.position.distanceTo(targetPt);
@@ -846,9 +847,9 @@ export class VehiclePhysics {
         const maxSteerLimit = 0.70;
         const clampedSteer = Math.max(-maxSteerLimit, Math.min(maxSteerLimit, steerObjetivo));
 
-        // Apply temporal interpolation (lerp) using factor 2.5
+        // Apply temporal interpolation (lerp) using factor 8.0
         if (typeof this.autoSteer === 'undefined') this.autoSteer = 0;
-        this.autoSteer += (clampedSteer - this.autoSteer) * dt * 2.5;
+        this.autoSteer += (clampedSteer - this.autoSteer) * dt * 8.0;
         this.steering = this.autoSteer;
 
         // 5. Curvature and Radius Assessment
@@ -857,10 +858,10 @@ export class VehiclePhysics {
         const p2_curr = this.waypoints[(closestIdx + 8) % this.waypoints.length].pos;
         const currentRadius = this.getMengerRadius(p0_curr, p1_curr, p2_curr);
 
-        // Scan ahead 25 to 40 meters (offset of 17 to 27 waypoints) to identify upcoming curves
+        // Scan ahead from current position (offset 0) to 28 waypoints ahead to identify current and upcoming curves
         let minRadius = Infinity;
-        const startOffset = 17;
-        const endOffset = 27;
+        const startOffset = 0;
+        const endOffset = 28;
         for (let offset = startOffset; offset <= endOffset; offset++) {
             const idx0 = (closestIdx + offset) % this.waypoints.length;
             const idx1 = (closestIdx + offset + 4) % this.waypoints.length;
@@ -886,8 +887,8 @@ export class VehiclePhysics {
         // Target Speed Computation based on upcoming curvature radius
         let targetSpeed = this.maxSpeed;
         if (minRadius < 150.0) {
-            // entry speed: safe physical speed based on centripetal acceleration limits
-            const safeSpeed = 1.85 * Math.sqrt(minRadius * 9.81);
+            // entry speed: safe physical speed based on centripetal acceleration limits (factor 1.25)
+            const safeSpeed = 1.25 * Math.sqrt(minRadius * 9.81);
             targetSpeed = Math.max(16.0, Math.min(this.maxSpeed, safeSpeed));
         }
 

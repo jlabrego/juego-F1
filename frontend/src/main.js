@@ -17,6 +17,23 @@ const car       = new Car(engine.scene);
 const physics   = new VehiclePhysics(car, env.getTrackCurve());
 const telemetry = new TelemetryManager(physics);
 const autopilotDashboard = new AutopilotDashboard(physics);
+
+// Redirect console logs to the Go backend WebSocket for debugging
+const originalLog = console.log;
+const originalWarn = console.warn;
+const originalError = console.error;
+const sendLogToWs = (type, args) => {
+    try {
+        const msg = Array.from(args).map(arg => typeof arg === 'object' ? JSON.stringify(arg) : String(arg)).join(' ');
+        if (typeof telemetry !== 'undefined' && telemetry && telemetry.ws && telemetry.ws.readyState === WebSocket.OPEN) {
+            telemetry.ws.send(JSON.stringify({ log: `[${type}] ${msg}` }));
+        }
+    } catch (_) {}
+};
+console.log = function() { originalLog.apply(console, arguments); sendLogToWs('LOG', arguments); };
+console.warn = function() { originalWarn.apply(console, arguments); sendLogToWs('WARN', arguments); };
+console.error = function() { originalError.apply(console, arguments); sendLogToWs('ERROR', arguments); };
+
 // UI components for minimap and lap progress
 const trackMap = new TrackMap(document.getElementById('trackmap-container'), env.getTrackCurve());
 const lapProgress = new LapProgress(document.getElementById('lap-progress'));
@@ -104,7 +121,7 @@ const clock = new THREE.Clock();
 const COCKPIT_LOOK_AHEAD = new THREE.Vector3(0, 0.54, -8.0);
 
 window.addEventListener('keydown', e => {
-    if (e.key === 'a' || e.key === 'A') {
+    if (e.key === 'q' || e.key === 'Q') {
         setAutonomousMode(!physics.autonomousMode);
     }
     if (e.key === 'r' || e.key === 'R') {

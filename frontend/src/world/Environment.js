@@ -715,19 +715,30 @@ export class Environment {
 
                 model.traverse((child) => {
                     if (child.isMesh && child.material) {
-                        const matName = child.material.name.toLowerCase();
+                        const mats = Array.isArray(child.material) ? child.material : [child.material];
+                        let isGround = false;
+                        let isWall = false;
+                        let isRoadA = false;
                         
-                        // Categorize meshes into ground/surface meshes and wall/barrier meshes based on material name
-                        if (matName.includes('road') || matName.includes('asph') || matName.includes('grass') || matName.includes('sand') || matName.includes('grvl') || matName.includes('rmble') || matName.includes('rmbl')) {
-                            groundMeshes.push(child);
+                        for (let i = 0; i < mats.length; i++) {
+                            const mat = mats[i];
+                            if (mat && mat.name) {
+                                const matName = mat.name.toLowerCase();
+                                if (matName.includes('road') || matName.includes('asph') || matName.includes('grass') || matName.includes('sand') || matName.includes('grvl') || matName.includes('rmble') || matName.includes('rmbl')) {
+                                    isGround = true;
+                                }
+                                if (matName.includes('wall') || matName.includes('barrier') || matName.includes('fence') || matName.includes('guardrail') || matName.includes('tyre') || matName.includes('kerb') || matName.includes('curb') || matName.includes('grdr')) {
+                                    isWall = true;
+                                }
+                                if (matName === 'roada') {
+                                    isRoadA = true;
+                                }
+                            }
                         }
-                        if (matName.includes('wall') || matName.includes('barrier') || matName.includes('fence') || matName.includes('guardrail') || matName.includes('tyre') || matName.includes('kerb') || matName.includes('curb') || matName.includes('grdr')) {
-                            wallMeshes.push(child);
-                        }
-
-                        if (matName === 'roada') {
-                            roadMesh = child;
-                        }
+                        
+                        if (isGround) groundMeshes.push(child);
+                        if (isWall) wallMeshes.push(child);
+                        if (isRoadA) roadMesh = child;
                     }
                 });
 
@@ -1100,6 +1111,145 @@ export class Environment {
                         spawnRotationY = 0;
                     }
 
+                    // --- DYNAMIC ROAD TRACER (Yas Marina Centerline Generation) ---
+                    console.log("[Road Tracer] Starting dynamic road tracing from spawnPosition:", spawnPosition, "direction:", roadDir);
+                    try {
+                        const tracedWaypoints = [];
+                        let currentP = spawnPosition.clone();
+                        // Offset slightly above the road surface to prevent casting through the floor
+                        currentP.y += 0.5;
+                        
+                        let currentD = roadDir.clone().negate().normalize();
+                        const stepSize = 20.0; // 20 meters per step
+                        const maxSteps = 500;
+                        const lateralAxis = new THREE.Vector3(0, 1, 0); // up
+                        
+                        // Helper to find valid road mesh intersections from groundMeshes
+                        const checkRoadHit = (raycaster) => {
+                            const intersects = raycaster.intersectObjects(groundMeshes, true);
+                            for (let i = 0; i < intersects.length; i++) {
+                                const hit = intersects[i];
+                                if (hit.object && hit.object.material) {
+                                    const mats = Array.isArray(hit.object.material) ? hit.object.material : [hit.object.material];
+                                    for (let j = 0; j < mats.length; j++) {
+                                        const mat = mats[j];
+                                        if (mat && mat.name) {
+                                            const matName = mat.name.toLowerCase();
+                                            if (matName.includes('road') || matName.includes('asph')) {
+                                                return hit;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            return null;
+                        };
+                        
+                        for (let step = 0; step < maxSteps; step++) {
+                            tracedWaypoints.push(currentP.clone());
+                            
+                            // 1. Project a candidate next point forward
+                            let nextP = currentP.clone().addScaledVector(currentD, stepSize);
+                            
+                            // 2. Obtain perpendicular direction in XZ plane
+                            const lateral = new THREE.Vector3(-currentD.z, 0, currentD.x).normalize();
+                            
+                            // 3. Scan laterally to find road boundaries (using binary search for high accuracy)
+                            let leftLimit = -1;
+                            let rightLimit = -1;
+                            
+                            // Binary search left limit (7 iterations = ~0.11m precision)
+                            let lowL = 0;
+                            let highL = 15;
+                            for (let iter = 0; iter < 7; iter++) {
+                                const mid = (lowL + highL) / 2;
+                                const testPos = nextP.clone().addScaledVector(lateral, -mid);
+                                const ray = new THREE.Raycaster(new THREE.Vector3(testPos.x, testPos.y + 10.0, testPos.z), new THREE.Vector3(0, -1, 0), 0, 25.0);
+                                if (checkRoadHit(ray)) {
+                                    lowL = mid;
+                                } else {
+                                    highL = mid;
+                                }
+                            }
+                            leftLimit = lowL;
+                            
+                            // Binary search right limit (7 iterations = ~0.11m precision)
+                            let lowR = 0;
+                            let highR = 15;
+                            for (let iter = 0; iter < 7; iter++) {
+                                const mid = (lowR + highR) / 2;
+                                const testPos = nextP.clone().addScaledVector(lateral, mid);
+                                const ray = new THREE.Raycaster(new THREE.Vector3(testPos.x, testPos.y + 10.0, testPos.z), new THREE.Vector3(0, -1, 0), 0, 25.0);
+                                if (checkRoadHit(ray)) {
+                                    lowR = mid;
+                                } else {
+                                    highR = mid;
+                                }
+                            }
+                            rightLimit = lowR;
+                            
+                            // 4. Center laterally
+                            if (leftLimit !== -1 && rightLimit !== -1 && leftLimit + rightLimit > 2.0) {
+                                const correction = (rightLimit - leftLimit) / 2.0;
+                                nextP.addScaledVector(lateral, correction);
+                            } else {
+                                // If scan failed (e.g., sharp corner where projection went off-road),
+                                // search in a wide 360-degree sweep to find the road
+                                let bestHitPos = null;
+                                let bestDot = -2;
+                                
+                                for (let angle = -Math.PI / 2; angle <= Math.PI / 2; angle += 0.3) {
+                                    const testD = currentD.clone().applyAxisAngle(lateralAxis, angle);
+                                    const testPos = currentP.clone().addScaledVector(testD, stepSize);
+                                    const ray = new THREE.Raycaster(new THREE.Vector3(testPos.x, testPos.y + 10.0, testPos.z), new THREE.Vector3(0, -1, 0), 0, 25.0);
+                                    const hit = checkRoadHit(ray);
+                                    if (hit) {
+                                        const dot = testD.dot(currentD);
+                                        if (dot > bestDot) {
+                                            bestDot = dot;
+                                            bestHitPos = hit.point.clone();
+                                        }
+                                    }
+                                }
+                                if (bestHitPos) {
+                                    nextP.copy(bestHitPos);
+                                } else {
+                                    console.warn(`[Road Tracer] Trace lost road at step ${step}. Aborting trace.`);
+                                    break;
+                                }
+                            }
+                            
+                            // 5. Project nextP onto road surface
+                            const groundRay = new THREE.Raycaster(new THREE.Vector3(nextP.x, nextP.y + 10.0, nextP.z), new THREE.Vector3(0, -1, 0), 0, 25.0);
+                            const groundHit = checkRoadHit(groundRay);
+                            if (groundHit) {
+                                nextP.y = groundHit.point.y;
+                            }
+                            
+                            // 6. Update direction and current point
+                            currentD.subVectors(nextP, currentP).normalize();
+                            currentP.copy(nextP);
+                            
+                            // 7. Check for loop closure
+                            if (step > 40) {
+                                const distToStart = currentP.distanceTo(spawnPosition);
+                                if (distToStart < 25.0) {
+                                    console.log(`[Road Tracer] Loop closed at step ${step}! Total distance traced: ${(step * stepSize).toFixed(1)}m`);
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (tracedWaypoints.length > 50) {
+                            waypoints = tracedWaypoints;
+                            console.log(`[Road Tracer] Successfully generated ${waypoints.length} dynamic waypoints for Yas Marina!`);
+                        } else {
+                            console.error(`[Road Tracer] Tracing failed (only generated ${tracedWaypoints.length} points). Keeping default waypoints.`);
+                        }
+                    } catch (traceError) {
+                        console.error("[Road Tracer] Critical error in dynamic road tracer:", traceError);
+                    }
+
                     // Ground all waypoints on the road/ground meshes to match the 3D track elevation profile
                     waypoints.forEach(wp => {
                         const rayOrigin = new THREE.Vector3(wp.x, 100.0, wp.z); // safe height offset in centered space
@@ -1127,8 +1277,8 @@ export class Environment {
                             if (indexAttr) {
                                 for (let i = 0; i < indexAttr.count; i += 3) {
                                     const idx0 = indexAttr.getX(i);
-                                    const idx1 = indexAttr.getY(i);
-                                    const idx2 = indexAttr.getZ(i);
+                                    const idx1 = indexAttr.getX(i + 1);
+                                    const idx2 = indexAttr.getX(i + 2);
                                     
                                     const a = new THREE.Vector3().fromBufferAttribute(posAttr, idx0).applyMatrix4(matrix);
                                     const b = new THREE.Vector3().fromBufferAttribute(posAttr, idx1).applyMatrix4(matrix);

@@ -22,8 +22,8 @@ type TelemetryPayload struct {
 	Speed              int         `json:"speed"`
 	RPM                int         `json:"rpm"`
 	Gear               interface{} `json:"gear"` // can be int or string "N"
-	Throttle           int         `json:"throttle"`
-	Brake              int         `json:"brake"`
+	Throttle           float64     `json:"throttle"`
+	Brake              float64     `json:"brake"`
 	Steering           float64     `json:"steering"`
 	PosX               float64     `json:"posX"`
 	PosY               float64     `json:"posY"`
@@ -56,6 +56,13 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		var payload TelemetryPayload
 		err = json.Unmarshal(message, &payload)
 		if err != nil {
+			var logMsg map[string]interface{}
+			if err2 := json.Unmarshal(message, &logMsg); err2 == nil {
+				if msg, ok := logMsg["log"].(string); ok {
+					log.Println("[Browser Log]", msg)
+					continue
+				}
+			}
 			log.Println("JSON Unmarshal error:", err)
 			continue
 		}

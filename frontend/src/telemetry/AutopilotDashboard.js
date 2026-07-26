@@ -40,13 +40,13 @@ export class AutopilotDashboard {
 
     _setupCanvas() {
         if (!this.canvas) return;
-        // Handle high-DPI displays
         const dpr = window.devicePixelRatio || 1;
         const rect = this.canvas.getBoundingClientRect();
-        this.canvas.width = rect.width * dpr;
-        this.canvas.height = rect.height * dpr;
+        if (rect.width === 0 || rect.height === 0) return;
+        this.canvas.width = Math.floor(rect.width * dpr);
+        this.canvas.height = Math.floor(rect.height * dpr);
         if (this.ctx) {
-            this.ctx.scale(dpr, dpr);
+            this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
     }
 
@@ -179,8 +179,19 @@ export class AutopilotDashboard {
     _drawChart() {
         if (!this.ctx || !this.canvas) return;
 
-        const w = this.canvas.clientWidth;
-        const h = this.canvas.clientHeight;
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const targetWidth = Math.floor(rect.width * dpr);
+        const targetHeight = Math.floor(rect.height * dpr);
+
+        if (this.canvas.width !== targetWidth || this.canvas.height !== targetHeight) {
+            this._setupCanvas();
+        }
+
+        const w = rect.width;
+        const h = rect.height;
 
         // Clear
         this.ctx.clearRect(0, 0, w, h);
