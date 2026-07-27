@@ -822,9 +822,40 @@ export class VehiclePhysics {
 
         // SEGUIR_LINEA & APROXIMACION_CURVA STATES
 
+        // 5. Curvature and Radius Assessment (Moved up to use in steering lookahead scaling)
+        const p0_curr = this.waypoints[closestIdx].pos;
+        const p1_curr = this.waypoints[(closestIdx + 4) % this.waypoints.length].pos;
+        const p2_curr = this.waypoints[(closestIdx + 8) % this.waypoints.length].pos;
+        const currentRadius = this.getMengerRadius(p0_curr, p1_curr, p2_curr);
+
+        // Scan ahead from current position (offset 0) to 38 waypoints ahead to identify current and upcoming curves
+        let minRadius = Infinity;
+        const startOffset = 0;
+        const endOffset = 38;
+        for (let offset = startOffset; offset <= endOffset; offset++) {
+            const idx0 = (closestIdx + offset) % this.waypoints.length;
+            const idx1 = (closestIdx + offset + 4) % this.waypoints.length;
+            const idx2 = (closestIdx + offset + 8) % this.waypoints.length;
+            
+            const p0 = this.waypoints[idx0].pos;
+            const p1 = this.waypoints[idx1].pos;
+            const p2 = this.waypoints[idx2].pos;
+            
+            const radius = this.getMengerRadius(p0, p1, p2);
+            if (radius < minRadius) {
+                minRadius = radius;
+            }
+        }
+
         // 3. Reset targetWaypointIndex to closestIdx to prevent desynchronization, then search forward
         this.targetWaypointIndex = closestIdx;
-        const lookaheadDist = 8.0 + this.speed * 0.45;
+        let lookaheadDist = 8.0 + this.speed * 0.45;
+        
+        // Dynamically reduce lookahead distance in corners to follow the centerline more aggressively
+        if (minRadius < 150.0) {
+            lookaheadDist = Math.max(5.5, lookaheadDist * (minRadius / 150.0));
+        }
+
         let targetPt = this.waypoints[this.targetWaypointIndex].pos;
         let dist = this.car.mesh.position.distanceTo(targetPt);
         let safetyCount = 0;
@@ -852,31 +883,6 @@ export class VehiclePhysics {
         this.autoSteer += (clampedSteer - this.autoSteer) * dt * 8.0;
         this.steering = this.autoSteer;
 
-        // 5. Curvature and Radius Assessment
-        const p0_curr = this.waypoints[closestIdx].pos;
-        const p1_curr = this.waypoints[(closestIdx + 4) % this.waypoints.length].pos;
-        const p2_curr = this.waypoints[(closestIdx + 8) % this.waypoints.length].pos;
-        const currentRadius = this.getMengerRadius(p0_curr, p1_curr, p2_curr);
-
-        // Scan ahead from current position (offset 0) to 28 waypoints ahead to identify current and upcoming curves
-        let minRadius = Infinity;
-        const startOffset = 0;
-        const endOffset = 28;
-        for (let offset = startOffset; offset <= endOffset; offset++) {
-            const idx0 = (closestIdx + offset) % this.waypoints.length;
-            const idx1 = (closestIdx + offset + 4) % this.waypoints.length;
-            const idx2 = (closestIdx + offset + 8) % this.waypoints.length;
-            
-            const p0 = this.waypoints[idx0].pos;
-            const p1 = this.waypoints[idx1].pos;
-            const p2 = this.waypoints[idx2].pos;
-            
-            const radius = this.getMengerRadius(p0, p1, p2);
-            if (radius < minRadius) {
-                minRadius = radius;
-            }
-        }
-
         // State Transition: SEGUIR_LINEA <=> APROXIMACION_CURVA
         if (this.autopilotState === 'SEGUIR_LINEA' && minRadius < 85.0) {
             this.autopilotState = 'APROXIMACION_CURVA';
@@ -887,9 +893,9 @@ export class VehiclePhysics {
         // Target Speed Computation based on upcoming curvature radius
         let targetSpeed = this.maxSpeed;
         if (minRadius < 150.0) {
-            // entry speed: safe physical speed based on centripetal acceleration limits (factor 1.25)
-            const safeSpeed = 1.25 * Math.sqrt(minRadius * 9.81);
-            targetSpeed = Math.max(16.0, Math.min(this.maxSpeed, safeSpeed));
+            // entry speed: safe physical speed based on centripetal acceleration limits (factor 0.90)
+            const safeSpeed = 0.90 * Math.sqrt(minRadius * 9.81);
+            targetSpeed = Math.max(15.0, Math.min(this.maxSpeed, safeSpeed));
         }
 
         // Surface limits
@@ -899,8 +905,8 @@ export class VehiclePhysics {
             targetSpeed = Math.min(targetSpeed, 9.0);
         }
 
-        if (lateralError > 2.8) {
-            targetSpeed = Math.min(targetSpeed, 25.0);
+        if (lateralError > 1.8) {
+            targetSpeed = Math.min(targetSpeed, 18.0);
         }
 
         this.targetSpeed = targetSpeed;
