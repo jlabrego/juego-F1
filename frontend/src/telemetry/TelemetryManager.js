@@ -92,6 +92,45 @@ export class TelemetryManager {
             this.elFuel.textContent = this.fuel.toFixed(2);
         }
 
+        // --- Centralized Lap & Session Telemetry Calculation ---
+        const trackLength = (p.collisionSystem && p.collisionSystem.curve) ? p.collisionSystem.curve.getLength() : 5554;
+        const totalDist = p.distanceTraveled;
+        const currentLap = Math.floor(totalDist / trackLength) + 1;
+
+        if (!this.lapStartTime) {
+            this.lapStartTime = Date.now();
+            this.currentLapNumber = 1;
+            this.lapTimes = [];
+            this.bestLapTime = null;
+            this.fuelAtLapStart = this.fuel;
+            this.fuelPerLap = 3.90;
+        }
+
+        this.currentLapTime = (Date.now() - this.lapStartTime) / 1000;
+
+        // Detect reset/teleport
+        if (currentLap < this.currentLapNumber) {
+            this.currentLapNumber = currentLap;
+            this.lapStartTime = Date.now();
+            this.currentLapTime = 0;
+            this.fuelAtLapStart = this.fuel;
+        } else if (currentLap > this.currentLapNumber) {
+            // Lap completed!
+            const completedTime = this.currentLapTime;
+            this.lapTimes.push(completedTime);
+            if (this.bestLapTime === null || completedTime < this.bestLapTime) {
+                this.bestLapTime = completedTime;
+            }
+            this.fuelPerLap = Math.max(0.1, this.fuelAtLapStart - this.fuel);
+            this.fuelAtLapStart = this.fuel;
+            this.lapStartTime = Date.now();
+            this.currentLapNumber = currentLap;
+            this.currentLapTime = 0;
+        }
+
+        const estLapsRemaining = this.fuelPerLap > 0 ? (this.fuel / this.fuelPerLap) : 0;
+        const progress = (p.currentWaypoint || 0) / ((p.collisionSystem && p.collisionSystem.sampleCount) || 800);
+
         // WebSocket send
         if (this.connected && this.ws.readyState === WebSocket.OPEN) {
             const cm = p.car.mesh;
@@ -100,8 +139,8 @@ export class TelemetryManager {
                 speed: speedKmh,
                 rpm: rpmFloor,
                 gear: p.gear,
-                throttle: p.throttle,
-                brake: p.brake,
+                throttle: Math.round(p.throttle),
+                brake: Math.round(p.brake),
                 steering: p.steering,
                 posX: cm.position.x,
                 posY: cm.position.y,
@@ -114,7 +153,18 @@ export class TelemetryManager {
                 autopilotReasoning: p.reasoningData ? p.reasoningData.reasoning : "",
                 progressPercent: p.progressPercent || 0,
                 currentWaypoint: p.currentWaypoint || 0,
-                distanceRemaining: p.distanceRemaining || 0
+                distanceRemaining: p.distanceRemaining || 0,
+                // Extended telemetry for dashboard
+                currentLap: this.currentLapNumber,
+                totalLaps: p.totalLaps || 10,
+                distanceTraveled: p.distanceTraveled,
+                currentLapTime: this.currentLapTime,
+                bestLapTime: this.bestLapTime,
+                lapTimes: this.lapTimes,
+                fuel: this.fuel,
+                fuelPerLap: this.fuelPerLap,
+                estLapsRemaining: estLapsRemaining,
+                trackName: "Abu Dhabi GP"
             }));
         }
     }

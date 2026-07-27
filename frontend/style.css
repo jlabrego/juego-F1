@@ -415,23 +415,9 @@ html, body {
 .needle-ln { stroke: var(--text); stroke-width: 3.5px; }
 .needle-dot { fill: var(--yellow); }
 
-/* Boost dial small */
-.boost-card-small {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-}
-.arc-wrap-small {
-    position: relative;
-    width: 100%;
-    max-width: 120px;
-}
-
 /* Helpers Grid */
 .helpers-grid {
-    flex: 1.2;
+    flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: space-around;
