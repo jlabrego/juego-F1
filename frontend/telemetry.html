@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>APEX Telemetry Center</title>
+    <link rel="stylesheet" href="src/telemetry/dashboard_style.css">
+    
+    <script>
+        // Catch runtime execution errors
+        window.onerror = function(message, source, lineno, colno, error) {
+            const div = document.createElement('div');
+            div.style.position = 'fixed';
+            div.style.top = '10px';
+            div.style.left = '10px';
+            div.style.right = '10px';
+            div.style.background = 'rgba(224, 47, 68, 0.95)';
+            div.style.color = '#ffffff';
+            div.style.padding = '15px';
+            div.style.zIndex = '999999';
+            div.style.fontFamily = 'monospace';
+            div.style.fontSize = '13px';
+            div.style.whiteSpace = 'pre-wrap';
+            div.style.borderRadius = '8px';
+            div.style.border = '2px solid #ffffff';
+            div.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+            div.innerHTML = `<h3>JavaScript Error Detected</h3><p><strong>Message:</strong> ${message}</p><p><strong>File:</strong> ${source}:${lineno}:${colno}</p><pre style="background:rgba(0,0,0,0.2); padding:10px; border-radius:4px; margin-top:10px; overflow:auto;">${error ? error.stack : 'No stack trace available'}</pre>`;
+            document.body.appendChild(div);
+            return false;
+        };
+
+        // Catch promise rejections
+        window.addEventListener('unhandledrejection', function(event) {
+            const div = document.createElement('div');
+            div.style.position = 'fixed';
+            div.style.top = '10px';
+            div.style.left = '10px';
+            div.style.right = '10px';
+            div.style.background = 'rgba(224, 47, 68, 0.95)';
+            div.style.color = '#ffffff';
+            div.style.padding = '15px';
+            div.style.zIndex = '999999';
+            div.style.fontFamily = 'monospace';
+            div.style.fontSize = '13px';
+            div.style.whiteSpace = 'pre-wrap';
+            div.style.borderRadius = '8px';
+            div.style.border = '2px solid #ffffff';
+            div.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+            div.innerHTML = `<h3>Unhandled Promise Rejection</h3><p><strong>Reason:</strong> ${event.reason}</p>`;
+            document.body.appendChild(div);
+        });
+    </script>
+
+    <!-- Import Map for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "./three.module.js",
+                "three/addons/loaders/GLTFLoader.js": "./GLTFLoader.js"
+            }
+        }
+    </script>
+    
+    <!-- Load Chart.js from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <!-- HEADER -->
+    <header>
+        <div class="brand-section">
+            <h1>APEX TELEMETRY</h1>
+            <span class="badge">RACE ENGINEER CONSOLE</span>
+            <div id="ws-status" class="ws-badge disc">⬤ Connecting...</div>
+        </div>
+        
+        <div class="session-info">
+            <div class="info-item">
+                <span class="label">Circuit</span>
+                <span id="session-track" class="value">Abu Dhabi GP</span>
+            </div>
+            <div class="info-item">
+                <span class="label">Session Mode</span>
+                <span id="session-mode" class="value">Practice</span>
+            </div>
+            <div class="info-item">
+                <span class="label">Time Remaining</span>
+                <span id="session-time" class="value">59:59</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN DASHBOARD CONTENT -->
+    <main>
+        <!-- LEFT COLUMN: LIVE TELEMETRY WIDGETS -->
+        <section class="column left-column">
+            <!-- Engine & Chassis Status -->
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>Live Telemetry</h2>
+                </div>
+                <div class="panel-content">
+                    <div class="gear-widget">
+                        <div id="telemetry-gear" class="gear-display">N</div>
+                        <div class="speed-display-group">
+                            <span id="telemetry-speed" class="speed-val">0</span>
+                            <span class="speed-unit">km/h</span>
+                        </div>
+                    </div>
+                    
+                    <div class="telemetry-row">
+                        <span class="label">Engine RPM</span>
+                        <span id="telemetry-rpm" class="value">800</span>
+                    </div>
+
+                    <!-- Throttle & Brake visualizer bars -->
+                    <div class="pedal-bars">
+                        <div class="pedal-bar-container">
+                            <span class="pedal-label">THR</span>
+                            <div class="pedal-bar-outer">
+                                <div id="throttle-bar-inner" class="pedal-bar-inner"></div>
+                            </div>
+                            <span id="throttle-pct" class="pedal-pct">0%</span>
+                        </div>
+                        <div class="pedal-bar-container">
+                            <span class="pedal-label">BRK</span>
+                            <div class="pedal-bar-outer">
+                                <div id="brake-bar-inner" class="pedal-bar-inner"></div>
+                            </div>
+                            <span id="brake-pct" class="pedal-pct">0%</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Steering angle bar slider -->
+                    <div class="telemetry-row" style="flex-direction: column; align-items: stretch; gap: 5px; border-bottom: none;">
+                        <span class="label">Steering Input</span>
+                        <div class="steering-widget">
+                            <div class="steering-track">
+                                <div class="steering-center"></div>
+                                <div id="steering-indicator" class="steering-indicator"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Fuel & Consumption Stats -->
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>Fuel Telemetry</h2>
+                </div>
+                <div class="panel-content">
+                    <div class="telemetry-row">
+                        <span class="label">Remaining Fuel</span>
+                        <span id="telemetry-fuel" class="value">61.70 L</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="label">Fuel Per Lap</span>
+                        <span id="telemetry-fuel-per-lap" class="value">3.90 L</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="label">Est. Laps Remaining</span>
+                        <span id="telemetry-est-range" class="value">15.8</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Session Stats -->
+            <div class="panel" style="flex: 1;">
+                <div class="panel-header">
+                    <h2>Session Summary</h2>
+                </div>
+                <div class="panel-content" style="justify-content: flex-start; gap: 15px;">
+                    <div class="telemetry-row">
+                        <span class="label">Current Lap</span>
+                        <span id="telemetry-lap" class="value">1</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="label">Lap Progress</span>
+                        <span id="telemetry-progress" class="value">0.0%</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="label">Distance Traveled</span>
+                        <span id="telemetry-dist" class="value">0.00 km</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CENTER COLUMN: LIVE CAM FEED & CHARTS -->
+        <section class="column center-column">
+            <!-- LIVE 3D FEED PANEL -->
+            <div class="panel live-view-panel">
+                <div class="live-watermark">
+                    <div class="live-dot"></div>
+                    <span>FEED [LIVE] / TV BROADCAST CAM</span>
+                </div>
+                <div id="live-camera-container"></div>
+            </div>
+
+            <!-- SLIDING REAL-TIME CHARTS GRID -->
+            <div class="panel charts-panel">
+                <div class="panel-header">
+                    <h2>Real-Time Telemetry Curves</h2>
+                </div>
+                <div class="panel-content" style="padding: 5px 0 0 0;">
+                    <div class="charts-grid">
+                        <div class="chart-wrapper">
+                            <h3>Speed</h3>
+                            <canvas id="chart-speed"></canvas>
+                        </div>
+                        <div class="chart-wrapper">
+                            <h3>RPM</h3>
+                            <canvas id="chart-rpm"></canvas>
+                        </div>
+                        <div class="chart-wrapper">
+                            <h3>Throttle & Brake</h3>
+                            <canvas id="chart-pedals"></canvas>
+                        </div>
+                        <div class="chart-wrapper">
+                            <h3>Steering</h3>
+                            <canvas id="chart-steering"></canvas>
+                        </div>
+                        <div class="chart-wrapper">
+                            <h3>Fuel</h3>
+                            <canvas id="chart-fuel"></canvas>
+                        </div>
+                        <div class="chart-wrapper">
+                            <h3>Track G-Forces</h3>
+                            <canvas id="chart-gforce"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT COLUMN: LAPS HISTORY & TRACK CONDITIONS -->
+        <section class="column right-column">
+            <!-- Laps Panel -->
+            <div class="panel laps-panel">
+                <div class="panel-header">
+                    <h2>Lap Times Archive</h2>
+                </div>
+                <div class="panel-content" style="padding-top: 10px;">
+                    <div id="lap-list" class="lap-list-container">
+                        <div class="lap-row" style="background: transparent; border: none; justify-content: center; color: var(--text-secondary);">
+                            No complete laps recorded
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Circuit & Environmental Conditions -->
+            <div class="panel session-panel">
+                <div class="panel-header">
+                    <h2>Track Conditions</h2>
+                </div>
+                <div class="panel-content">
+                    <div class="telemetry-row">
+                        <span class="label">Air Temperature</span>
+                        <span class="value">28.0 °C</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="label">Track Temperature</span>
+                        <span class="value">34.5 °C</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="label">Track Surface Status</span>
+                        <span class="value" style="color: var(--accent-green);">DRY</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="label">Grip Level</span>
+                        <span class="value">High (100%)</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Entry point script for the dashboard -->
+    <script type="module" src="src/telemetry/telemetry_dashboard.js"></script>
+</body>
+</html>

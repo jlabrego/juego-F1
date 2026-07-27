@@ -415,23 +415,9 @@ html, body {
 .needle-ln { stroke: var(--text); stroke-width: 3.5px; }
 .needle-dot { fill: var(--yellow); }
 
-/* Boost dial small */
-.boost-card-small {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-}
-.arc-wrap-small {
-    position: relative;
-    width: 100%;
-    max-width: 120px;
-}
-
 /* Helpers Grid */
 .helpers-grid {
-    flex: 1.2;
+    flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: space-around;
@@ -575,4 +561,331 @@ html, body {
     border: 1px solid var(--border);
     border-radius: 4px;
     z-index: 12;
+}
+
+/* ── Header tab styling ── */
+.db-title-group {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+.db-brand {
+    font-size: 15px;
+    font-weight: 900;
+    font-family: var(--fn-hud);
+    color: #ffffff;
+    letter-spacing: 1.2px;
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.15);
+}
+.db-mode-tabs {
+    display: flex;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 6px;
+    padding: 2px;
+}
+.tab-btn {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--muted);
+    font-family: var(--fn-ui);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.tab-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.03);
+}
+.tab-btn.active {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+#btn-autopilot.active {
+    color: var(--green);
+    text-shadow: 0 0 8px rgba(41, 166, 74, 0.4);
+    background: rgba(41, 166, 74, 0.1);
+    border: 1px solid rgba(41, 166, 74, 0.25);
+}
+
+/* ── Grafana Dashboard ── */
+.grafana-dashboard {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 14px;
+    gap: 12px;
+    overflow-y: auto;
+}
+.grafana-dashboard.hidden {
+    display: none !important;
+}
+
+/* Row 1: Stats Grid */
+.grafana-stats-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    flex: 0 0 auto;
+}
+.grafana-stat-card {
+    background: var(--glass);
+    border-radius: 6px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+.grafana-stat-card.border-green { border-left: 4px solid var(--green); }
+.grafana-stat-card.border-blue { border-left: 4px solid var(--blue); }
+.grafana-stat-card.border-orange { border-left: 4px solid var(--orange); }
+.grafana-stat-card.border-yellow { border-left: 4px solid var(--yellow); }
+.grafana-stat-card.border-purple { border-left: 4px solid var(--purple); }
+
+.grafana-stat-label {
+    font-size: 8px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+}
+.grafana-stat-val {
+    font-family: var(--fn-hud);
+    font-size: 20px;
+    font-weight: 900;
+    line-height: 1.1;
+}
+.grafana-stat-val small {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--fn-ui);
+    font-weight: 400;
+}
+.text-green { color: var(--green); }
+.text-blue { color: #52a3ff; }
+.text-orange { color: var(--orange); }
+.text-yellow { color: var(--yellow); }
+.text-purple { color: #b862ff; }
+
+.glow-green {
+    text-shadow: 0 0 10px rgba(41, 166, 74, 0.4);
+    animation: pulseGlow 2s infinite ease-in-out;
+}
+@keyframes pulseGlow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.75; }
+}
+
+/* Row 2: Charts and Logs */
+.grafana-row-two {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 12px;
+    flex: 1;
+    min-height: 220px;
+}
+
+.grafana-panel {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}
+.grafana-panel-header {
+    height: 30px;
+    background: rgba(255,255,255,0.02);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+}
+.panel-title {
+    font-size: 9px;
+    font-weight: 700;
+    color: #d0d0d5;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+.grafana-panel-body {
+    flex: 1;
+    position: relative;
+    padding: 10px;
+    overflow: hidden;
+}
+
+/* Charts */
+.chart-panel .grafana-panel-body {
+    padding: 6px;
+}
+
+/* Console Logs */
+.console-panel .grafana-panel-body {
+    background: #030304;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 10px;
+    line-height: 1.4;
+    overflow-y: auto;
+    padding: 8px;
+    color: #e0e0e0;
+}
+.console-panel .gf-latency-badge {
+    font-size: 8px;
+    font-weight: 700;
+    color: var(--green);
+    background: rgba(41, 166, 74, 0.1);
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(41, 166, 74, 0.2);
+}
+.console-log-line {
+    margin-bottom: 6px;
+    word-break: break-all;
+    white-space: pre-wrap;
+    border-left: 2px solid transparent;
+    padding-left: 6px;
+}
+.console-log-line.perception { border-left-color: #52a3ff; }
+.console-log-line.reasoning { border-left-color: var(--orange); }
+.console-log-line.actuate { border-left-color: var(--green); }
+.console-log-line.system { border-left-color: #b862ff; }
+
+.log-time { color: var(--muted); margin-right: 4px; }
+.log-tag { font-weight: bold; margin-right: 4px; }
+.log-tag.tag-perception { color: #52a3ff; }
+.log-tag.tag-reasoning { color: var(--orange); }
+.log-tag.tag-actuate { color: var(--green); }
+.log-tag.tag-system { color: #b862ff; }
+
+/* Row 3: Actuators and State */
+.grafana-row-three {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 12px;
+    flex: 0 0 auto;
+    height: 130px;
+}
+
+.actuators-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.2fr;
+    gap: 12px;
+    height: 100%;
+}
+.actuator-item {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+.actuator-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 8px;
+    color: var(--muted);
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+}
+.actuator-header span:last-child {
+    font-family: var(--fn-hud);
+    font-size: 10px;
+}
+.val-grn { color: var(--green); }
+.val-red { color: var(--red); }
+
+.gf-progress-bg {
+    width: 100%;
+    height: 12px;
+    background: #030304;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+}
+.gf-progress-bar {
+    height: 100%;
+    width: 0%;
+    transition: width 0.08s ease-out;
+}
+
+/* Steering Gauge inside Grafana */
+.flex-steer {
+    align-items: center;
+}
+.gf-steer-visual-container {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+.gf-steer-gauge {
+    width: 80px;
+    height: 40px;
+    border-top-left-radius: 40px;
+    border-top-right-radius: 40px;
+    border: 2px solid var(--border);
+    border-bottom: none;
+    position: relative;
+}
+.gf-steer-needle {
+    position: absolute;
+    width: 2px;
+    height: 32px;
+    background: var(--yellow);
+    bottom: 0;
+    left: 39px;
+    transform-origin: bottom center;
+    transform: rotate(0deg);
+    transition: transform 0.1s ease-out;
+    box-shadow: 0 0 6px var(--yellow);
+}
+
+/* State metrics */
+.state-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 8px;
+    height: 100%;
+}
+.state-metric-item {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+.state-lbl {
+    font-size: 7px;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-bottom: 2px;
+}
+.state-val {
+    font-family: var(--fn-hud);
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+}
+.state-val small {
+    font-family: var(--fn-ui);
+    font-size: 9px;
+    font-weight: 400;
+    color: var(--muted);
 }

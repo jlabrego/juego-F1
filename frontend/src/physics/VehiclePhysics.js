@@ -79,6 +79,28 @@ export class VehiclePhysics {
         this.stuckTimer = 0;
         this.isStuck = false;
 
+        // Autopilot States & Navigation (Phase 2)
+        this.autonomousMode = false;
+        this.autopilotState = 'BUSCAR_LINEA';
+        this.lostLineTimer = 0;
+        this.trackLength = 1200;
+        this.autoSteer = 0;
+        this.autoThrottle = 0;
+        this.autoBrake = 0;
+        this.autoRecoveryMode = false;
+        this.autoRecoveryTimer = 0;
+        this.targetSpeed = 0;
+        this.reasoningData = {
+            timestamp: "",
+            mode: "MANUAL",
+            latency: 0,
+            targetSpeed: 0,
+            curvature: 0,
+            lateralError: 0,
+            reasoning: "Control manual del conductor activo.",
+            surface: "ROAD"
+        };
+
         // Constants
         this.maxSpeed           = 80;   // m/s ≈ 288 km/h
         this.maxReverseSpeed    = 10;   // m/s ≈ 36 km/h
@@ -98,11 +120,6 @@ export class VehiclePhysics {
     }
 
     update(dt) {
-        const accel     = this.keys.w || this.keys.ArrowUp;
-        const braking   = this.keys.s || this.keys.ArrowDown;
-        const turnLeft  = this.keys.a || this.keys.ArrowLeft;
-        const turnRight = this.keys.d || this.keys.ArrowRight;
-
         // --- Surface Detection (Vertical Raycasting) ---
         let groundedY = null;
         let surface = 'road';
@@ -132,29 +149,6 @@ export class VehiclePhysics {
             
             if (bestY !== null) {
                 groundedY = bestY;
-
-                // Throttled debug logs
-                if (typeof this.debugLogCount === 'undefined') this.debugLogCount = 0;
-                this.debugLogCount++;
-                if (this.debugLogCount % 60 === 0) {
-                    let segmentInfo = "N/A";
-                    if (this.collisionSystem && this.collisionSystem.samples) {
-                        let minDist = Infinity;
-                        let bestIdx = -1;
-                        for (let i = 0; i < this.collisionSystem.samples.length; i++) {
-                            const dist = this.car.mesh.position.distanceTo(this.collisionSystem.samples[i].pos);
-                            if (dist < minDist) {
-                                minDist = dist;
-                                bestIdx = i;
-                            }
-                        }
-                        if (bestIdx !== -1) {
-                            segmentInfo = `Sample #${bestIdx} (t: ${this.collisionSystem.samples[bestIdx].t.toFixed(3)})`;
-                        }
-                    }
-                    console.log(`[Raycast Debug] Hit Mesh: "${bestObj.name}", Hit Point: [${this.car.mesh.position.x.toFixed(2)}, ${bestY.toFixed(2)}, ${this.car.mesh.position.z.toFixed(2)}], Dist: ${bestDist.toFixed(2)}m, Segment: ${segmentInfo}`);
-                }
-
                 const meshName = bestObj.name.toLowerCase();
                 if (meshName.includes('grass')) {
                     surface = 'grass';
@@ -171,7 +165,7 @@ export class VehiclePhysics {
 
         // Lake Reset Trigger
         if (this.currentSurface === 'lake') {
-            this.resetToTrack();
+            this.resetToTrack(true);
             return;
         }
 
@@ -193,18 +187,42 @@ export class VehiclePhysics {
             gripModifier = 0.08;
         }
 
-        // ── Gear & Speed State Machine ──
-        if (this.gear === 'R') {
-            this.throttle = 0;
-            this.brake    = braking ? 100 : 0;
+        // ── Input Handling & Autopilot Navigation ──
+        if (this.autonomousMode) {
+            this.updateAutopilot(dt);
+        } else {
+            this.autoRecoveryMode = false;
+            this.autoRecoveryTimer = 0;
+            this.reasoningData = {
+                timestamp: new Date().toLocaleTimeString(),
+                mode: "MANUAL",
+                latency: 0,
+                targetSpeed: 0,
+                curvature: 0,
+                lateralError: 0,
+                reasoning: "Control manual activo. Esperando activación de conducción autónoma (NVIDIA Alpamayo).",
+                surface: this.currentSurface ? this.currentSurface.toUpperCase() : "ROAD"
+            };
 
-            if (braking) {
+            const accelKey     = this.keys.w || this.keys.ArrowUp;
+            const brakingKey   = this.keys.s || this.keys.ArrowDown;
+            const turnLeftKey  = this.keys.a || this.keys.ArrowLeft;
+            const turnRightKey = this.keys.d || this.keys.ArrowRight;
+
+            this.throttle = accelKey ? 100 : 0;
+            this.brake    = brakingKey ? 100 : 0;
+            this.steering = turnLeftKey ? 1 : (turnRightKey ? -1 : 0);
+        }
+
+        // ── Gear & Speed State Machine (Analog controls support) ──
+        if (this.gear === 'R') {
+            if (this.brake > 0) {
                 // Accelerate backwards (speed increases)
-                this.speed += this.reverseAcceleration * accelModifier * dt;
+                this.speed += this.reverseAcceleration * accelModifier * (this.brake / 100) * dt;
                 this.speed = Math.min(this.speed, this.maxReverseSpeed * maxSpeedModifier);
-            } else if (accel) {
+            } else if (this.throttle > 0) {
                 // Forward input acts as a brake when reversing
-                this.speed -= this.brakingForce * dt;
+                this.speed -= this.brakingForce * (this.throttle / 100) * dt;
                 if (this.speed <= 0) {
                     this.speed = 0;
                     this.gear = 'N'; // Shift back to Neutral
@@ -216,48 +234,38 @@ export class VehiclePhysics {
             }
         } else {
             // Forward/Neutral modes
-            this.throttle = accel ? 100 : 0;
-            this.brake    = braking ? 100 : 0;
-
-            if (this.speed <= 0.15 && braking) {
-                // Engage reverse if holding down brake when stopped
+            if (this.speed <= 0.15 && this.brake > 0 && !this.autonomousMode) {
+                // Engage reverse if holding down brake when stopped (only in manual mode)
                 this.gear = 'R';
                 this.speed = 0;
             } else {
-                // Standard forward physics
-                if (accel)   this.speed += this.acceleration * accelModifier * dt;
-                if (braking) this.speed -= this.brakingForce * dt;
+                // Standard forward physics (scaled by throttle and brake percentages)
+                if (this.throttle > 0) this.speed += this.acceleration * accelModifier * (this.throttle / 100) * dt;
+                if (this.brake > 0) this.speed -= this.brakingForce * (this.brake / 100) * dt;
 
                 // Drag (air resistance increases with speed²)
                 this.speed -= this.drag * dragModifier * this.speed * this.speed * dt * 0.05;
                 // Linear drag floor
-                if (!accel && !braking) this.speed -= 3 * dt;
+                if (this.throttle === 0 && this.brake === 0) this.speed -= 3 * dt;
 
                 this.speed = Math.max(0, Math.min(this.speed, this.maxSpeed * maxSpeedModifier));
             }
         }
 
         // ── Steering (Inverted in Reverse) ──
-        const steeringInput = turnLeft ? 1 : (turnRight ? -1 : 0);
-        this.steering = steeringInput;
-
         if (this.speed > 0.5) {
-            // Turn capability decreases exponentially at high speed (understeer)
             const speedRatio = this.speed / this.maxSpeed;
             const turnRatio  = this.steeringSensitivity * Math.exp(-speedRatio * 1.55);
-            
-            // Invert steering rotation direction when reversing to feel natural
             const dirSign = (this.gear === 'R') ? -1 : 1;
-            this.car.mesh.rotation.y += turnRatio * steeringInput * dirSign;
+            this.car.mesh.rotation.y += turnRatio * this.steering * dirSign;
         }
 
         // ── RPM & Gears ──
         if (this.gear === 'R') {
-            // Reverse gear RPM simulation
             this.rpm = 1000 + (this.speed / this.maxReverseSpeed) * 4500;
         } else if (this.speed === 0) {
             this.gear = 'N';
-            this.rpm  = accel ? 6000 + Math.random() * 1000 : 800;
+            this.rpm  = this.throttle > 0 ? 6000 + Math.random() * 1000 : 800;
         } else {
             this.gear = Math.max(1, Math.ceil((this.speed / this.maxSpeed) * 8));
             const speedInGear = this.speed % (this.maxSpeed / 8);
@@ -268,16 +276,15 @@ export class VehiclePhysics {
         const ry = this.car.mesh.rotation.y;
         let targetDir = new THREE.Vector3(-Math.sin(ry), 0, -Math.cos(ry));
         if (this.gear === 'R') {
-            targetDir.negate(); // Move backwards
+            targetDir.negate();
         }
 
         if (!this.moveDir) {
             this.moveDir = targetDir.clone();
         }
 
-        // Grip decreases at high speed to allow lateral drift (understeer)
-        const speedRatio = this.speed / this.maxSpeed;
-        const grip = Math.max(0.08, (1.0 - speedRatio * 0.75) * gripModifier);
+        const speedRatioVal = this.speed / this.maxSpeed;
+        const grip = Math.max(0.08, (1.0 - speedRatioVal * 0.75) * gripModifier);
         this.moveDir.lerp(targetDir, grip * dt * 10);
         this.moveDir.normalize();
 
@@ -296,14 +303,13 @@ export class VehiclePhysics {
                 { offsetZ: 1.2, radius: 1.25, type: 'rear' }
             ];
 
-            const ry = this.car.mesh.rotation.y;
+            const ryVal = this.car.mesh.rotation.y;
 
-            // Resolve up to 3 iterations for multi-contact stability (corners, angles)
             for (let iter = 0; iter < 3; iter++) {
                 let deepestCollision = null;
 
                 for (const sphere of spheres) {
-                    const sphereOffset = new THREE.Vector3(0, 0, sphere.offsetZ).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+                    const sphereOffset = new THREE.Vector3(0, 0, sphere.offsetZ).applyAxisAngle(new THREE.Vector3(0, 1, 0), ryVal);
                     const sphereWorldPos = predictedPos.clone().add(sphereOffset);
 
                     const sphereBox = new THREE.Box3().setFromCenterAndSize(
@@ -316,7 +322,6 @@ export class VehiclePhysics {
                             const tempPt = new THREE.Vector3();
                             getClosestPointOnTriangle(sphereWorldPos, tri.a, tri.b, tri.c, tempPt);
 
-                            // Horizontal checks on XZ plane
                             const dx = sphereWorldPos.x - tempPt.x;
                             const dz = sphereWorldPos.z - tempPt.z;
                             const dist = Math.sqrt(dx * dx + dz * dz);
@@ -344,7 +349,6 @@ export class VehiclePhysics {
                 }
 
                 if (deepestCollision) {
-                    // Push predictedPos back along normal to resolve overlap
                     predictedPos.addScaledVector(deepestCollision.normal, deepestCollision.depth);
                     collNormal = deepestCollision.normal;
                     collDepth = deepestCollision.depth;
@@ -354,14 +358,10 @@ export class VehiclePhysics {
             }
         }
 
-        // Apply sliding deflection and impact-based speed loss
         if (collNormal) {
             const vInto = velocity.dot(collNormal);
             if (vInto < 0) {
-                // Remove component pointing into the wall normal to allow sliding
                 const vSlide = new THREE.Vector3().subVectors(velocity, collNormal.clone().multiplyScalar(vInto));
-                
-                // Reduce speed proportional to angle/intensity of impact
                 const impactIntensity = Math.abs(vInto);
                 const newSpeed = vSlide.length();
                 this.speed = newSpeed * Math.max(0.0, 1.0 - (impactIntensity / (this.maxSpeed * 0.4)) * 0.6);
@@ -374,22 +374,19 @@ export class VehiclePhysics {
             }
         }
 
-        // Commit final corrected position
         this.car.mesh.position.copy(predictedPos);
 
-        // Align car height to road surface using raycasting or spline fallback
         if (groundedY !== null) {
             this.car.mesh.position.y = groundedY + 0.15;
         } else {
             this.car.mesh.position.y = roadP.y + 0.15;
         }
         
-        // Lap progress tracking
         const distDelta = (this.gear === 'R') ? -this.speed * dt : this.speed * dt;
         this.distanceTraveled = Math.max(0.0, this.distanceTraveled + distDelta);
 
-        // ── Stuck Detection ──
-        const tryingToMove = accel || braking;
+        // Stuck Detection (Manual mode indicator flag)
+        const tryingToMove = this.throttle > 0 || this.brake > 0;
         const isVelocityZero = this.speed < 0.15;
         if (tryingToMove && isVelocityZero) {
             this.stuckTimer += dt;
@@ -397,17 +394,18 @@ export class VehiclePhysics {
                 this.isStuck = true;
             }
         } else {
-            this.stuckTimer = 0;
+            if (!this.autonomousMode) {
+                this.stuckTimer = 0;
+            }
             this.isStuck = false;
         }
 
-        // ── Collision Detection & Resolution ──────────────────
+        // ── Collision Feedback ──
         this.lastCollision = null;
         if (this.collisionSystem) {
             const col = this.collisionSystem.checkCollision(this.car.mesh.position);
             if (col.collided) {
                 const oldPos = this.car.mesh.position.clone();
-                // Resolve penetration immediately by pushing the car away from the wall
                 this.car.mesh.position.addScaledVector(col.normal, col.depth);
                 
                 let reason = "Standard barrier collision resolution.";
@@ -422,26 +420,22 @@ export class VehiclePhysics {
   - Position Before: [${oldPos.x.toFixed(2)}, ${oldPos.y.toFixed(2)}, ${oldPos.z.toFixed(2)}]
   - Position After:  [${this.car.mesh.position.x.toFixed(2)}, ${this.car.mesh.position.y.toFixed(2)}, ${this.car.mesh.position.z.toFixed(2)}]`);
 
-                // Compute normal vs heading alignment
                 const heading = this.moveDir.clone();
                 const normal = col.normal;
-                const cosTheta = -heading.dot(normal); // positive if moving into wall
+                const cosTheta = -heading.dot(normal);
 
                 let intensity = 'scrape';
                 if (cosTheta > 0.65) {
                     intensity = 'hard';
-                    this.speed *= 0.03; // stop almost completely
-                    // Reflected bounce vector
+                    this.speed *= 0.03;
                     this.moveDir.reflect(normal).multiplyScalar(0.08);
                 } else if (cosTheta > 0.22) {
                     intensity = 'medium';
-                    this.speed *= 0.35; // significant speed drop
-                    // Partial bounce
+                    this.speed *= 0.35;
                     this.moveDir.reflect(normal).multiplyScalar(0.25);
                 } else {
                     intensity = 'scrape';
-                    this.speed *= 0.92; // friction scraping
-                    // Slide along normal
+                    this.speed *= 0.92;
                     const perp = normal.clone().multiplyScalar(this.moveDir.dot(normal));
                     this.moveDir.sub(perp).normalize();
                 }
@@ -457,8 +451,9 @@ export class VehiclePhysics {
     }
 
     // Reposition vehicle onto the nearest track centerline facing forward
-    resetToTrack() {
-        if (this.spawnPosition) {
+    resetToTrack(toSpawn = false) {
+        console.log(`[VehiclePhysics] Resetting vehicle. toSpawn=${toSpawn}, spawnPositionSet=${!!this.spawnPosition}`);
+        if (toSpawn && this.spawnPosition) {
             this.car.mesh.position.copy(this.spawnPosition);
             const rotY = this.spawnRotationY || 0;
             this.car.mesh.rotation.set(0, rotY, 0);
@@ -571,14 +566,427 @@ export class VehiclePhysics {
         return this.collisionSystem.curve.getPoint(bestT);
     }
 
+    getMengerRadius(p0, p1, p2) {
+        const a = p0.distanceTo(p1);
+        const b = p1.distanceTo(p2);
+        const c = p2.distanceTo(p0);
+        
+        const s = (a + b + c) * 0.5;
+        const areaSq = s * (s - a) * (s - b) * (s - c);
+        if (areaSq <= 0.0001) return Infinity;
+        const area = Math.sqrt(areaSq);
+        
+        const K = (4.0 * area) / (a * b * c + 1e-6);
+        if (K <= 0.0001) return Infinity;
+        return 1.0 / K;
+    }
+
+    generateWaypoints() {
+        this.waypoints = [];
+        const curve = this.collisionSystem.curve;
+        const numWaypoints = 800;
+        // getSpacedPoints returns points in increasing t.
+        // Reversing the array aligns index progression with the vehicle's racing direction (decreasing t).
+        const pts = curve.getSpacedPoints(numWaypoints).reverse();
+        for (let i = 0; i < pts.length; i++) {
+            this.waypoints.push({
+                index: i,
+                pos: pts[i]
+            });
+        }
+        this.targetWaypointIndex = 0;
+        console.log(`[VehiclePhysics] Generated ${this.waypoints.length} equidistant waypoints for autopilot.`);
+    }
+
+    getClosestWaypointIndex() {
+        if (!this.waypoints || this.waypoints.length === 0) return 0;
+        let closestIdx = 0;
+        let minDistSq = Infinity;
+        const carPos = this.car.mesh.position;
+        for (let i = 0; i < this.waypoints.length; i++) {
+            const dx = carPos.x - this.waypoints[i].pos.x;
+            const dz = carPos.z - this.waypoints[i].pos.z;
+            const distSq = dx * dx + dz * dz;
+            if (distSq < minDistSq) {
+                minDistSq = distSq;
+                closestIdx = i;
+            }
+        }
+        return closestIdx;
+    }
+
+    updateAutopilot(dt) {
+        if (!this.collisionSystem || !this.collisionSystem.curve) {
+            this.throttle = 0;
+            this.brake = 0;
+            this.steering = 0;
+            return;
+        }
+
+        // Initialize waypoints if they do not exist or curve changed
+        if (!this.waypoints || this.lastCurve !== this.collisionSystem.curve) {
+            this.lastCurve = this.collisionSystem.curve;
+            this.generateWaypoints();
+            this.targetWaypointIndex = this.getClosestWaypointIndex();
+        }
+
+        // --- 0. Lap completion check (Meta Alcanzada) ---
+        const closestIdx = this.getClosestWaypointIndex();
+        const progress = closestIdx / this.waypoints.length;
+        const crossedFinishLine = progress > 0.85 && closestIdx < 4;
+        if (crossedFinishLine || this.distanceTraveled >= this.trackLength) {
+            this.autopilotState = 'META_ALCANZADA';
+        }
+
+        if (this.autopilotState === 'META_ALCANZADA') {
+            if (typeof this.metaDecelSpeed === 'undefined') {
+                this.metaDecelSpeed = this.speed;
+            }
+            // Decelerate smoothly at 7.5 m/s^2
+            this.metaDecelSpeed = Math.max(0.0, this.metaDecelSpeed - dt * 7.5);
+            this.targetSpeed = this.metaDecelSpeed;
+            this.autoSteer = 0; 
+
+            // Proportional pedal commands for smooth deceleration
+            const speedError = this.targetSpeed - this.speed;
+            let throttleTarget = 0;
+            let brakeTarget = 0;
+            if (speedError > 0.8) {
+                throttleTarget = Math.min(100.0, speedError * 20.0);
+                brakeTarget = 0;
+            } else if (speedError < -3.2) {
+                throttleTarget = 0;
+                brakeTarget = Math.min(100.0, -speedError * 18.0);
+            } else {
+                throttleTarget = 0;
+                brakeTarget = 0;
+            }
+
+            if (typeof this.autoThrottle === 'undefined') this.autoThrottle = 0;
+            if (typeof this.autoBrake === 'undefined') this.autoBrake = 0;
+            this.autoThrottle += (throttleTarget - this.autoThrottle) * dt * 4.0;
+            this.autoBrake += (brakeTarget - this.autoBrake) * dt * 4.0;
+
+            this.throttle = Math.max(0, Math.min(100, this.autoThrottle));
+            this.brake = Math.max(0, Math.min(100, this.autoBrake));
+            this.steering = 0;
+
+            if (this.speed <= 0.05) {
+                this.throttle = 0;
+                this.brake = 0;
+                this.speed = 0;
+                this.gear = 'N';
+            }
+
+            if (typeof this.lastReasoningTime === 'undefined') this.lastReasoningTime = 0;
+            const now = Date.now();
+            if (now - this.lastReasoningTime > 180 || !this.reasoningData.reasoning) {
+                this.lastReasoningTime = now;
+                this.reasoningData = {
+                    timestamp: new Date().toLocaleTimeString(),
+                    mode: "META_ALCANZADA",
+                    latency: Math.floor(20 + Math.random() * 5),
+                    targetSpeed: 0,
+                    curvature: 0,
+                    lateralError: 0,
+                    reasoning: "META ALCANZADA: Vuelta completada con éxito. Desacelerando el monoplaza de forma progresiva hasta detenerse completamente.",
+                    surface: this.currentSurface ? this.currentSurface.toUpperCase() : "ROAD"
+                };
+            }
+            return;
+        }
+
+        // --- 1. Line Tracking & Error evaluation ---
+        const P = this.waypoints[closestIdx].pos;
+        const lateralError = this.car.mesh.position.distanceTo(P);
+
+        // Stuck detection under throttle (Recovery Manager)
+        const speedKmh = this.speed * 3.6;
+        const isStuckUnderThrottle = speedKmh < 3.0 && this.throttle > 15;
+        
+        if (this.autopilotState !== 'RECUPERACION') {
+            if (isStuckUnderThrottle) {
+                this.stuckTimer += dt;
+                if (this.stuckTimer > 2.0) {
+                    this.autopilotState = 'RECUPERACION';
+                    this.autoRecoveryMode = true;
+                    this.autoRecoveryTimer = 1.0; // Reverse for 1.0 second
+                    
+                    // Determine steer direction to swing nose away from the wall
+                    const localP = P.clone();
+                    this.car.mesh.worldToLocal(localP);
+                    this.recoverySteer = localP.x > 0 ? -0.65 : 0.65;
+                }
+            } else {
+                this.stuckTimer = 0;
+            }
+        }
+
+        // Lost line detection (resets vehicle to centerline if off-road for 5.0 seconds)
+        const isOffTrack = this.currentSurface === 'grass' || this.currentSurface === 'sand';
+        if (lateralError > 6.0 || isOffTrack) {
+            this.lostLineTimer += dt;
+            if (this.lostLineTimer > 5.0 && this.autopilotState !== 'RECUPERACION') {
+                this.lostLineTimer = 0;
+                this.stuckTimer = 0;
+                this.resetToTrack(false); 
+                this.autopilotState = 'BUSCAR_LINEA';
+            }
+        } else {
+            this.lostLineTimer = Math.max(0, this.lostLineTimer - dt * 2.0);
+        }
+
+        // --- 2. State Actions & Transitions ---
+
+        // RECUPERACION STATE (Recovery Manager)
+        if (this.autopilotState === 'RECUPERACION') {
+            this.autoRecoveryTimer -= dt;
+            if (this.autoRecoveryTimer <= 0) {
+                this.autopilotState = 'BUSCAR_LINEA';
+                this.autoRecoveryMode = false;
+                this.gear = 'N';
+                this.stuckTimer = 0;
+                
+                const closestIdxVal = this.getClosestWaypointIndex();
+                this.targetWaypointIndex = (closestIdxVal + 6) % this.waypoints.length;
+            } else {
+                this.gear = 'R';
+                this.throttle = 0;
+                this.brake = 100; // full reverse power in reverse mode
+                this.steering = this.recoverySteer;
+                this.targetSpeed = this.maxReverseSpeed;
+                
+                if (typeof this.lastReasoningTime === 'undefined') this.lastReasoningTime = 0;
+                const now = Date.now();
+                if (now - this.lastReasoningTime > 180 || !this.reasoningData.reasoning) {
+                    this.lastReasoningTime = now;
+                    this.reasoningData = {
+                        timestamp: new Date().toLocaleTimeString(),
+                        mode: "RECUPERACION",
+                        latency: Math.floor(30 + Math.random() * 5),
+                        targetSpeed: Math.round(this.maxReverseSpeed * 3.6),
+                        curvature: 0,
+                        lateralError: parseFloat(lateralError.toFixed(2)),
+                        reasoning: "RECUPERACIÓN: Vehículo atascado. Marcha atrás activa (1s) y girando volante para alejarse del muro.",
+                        surface: this.currentSurface ? this.currentSurface.toUpperCase() : "ROAD"
+                    };
+                }
+                return;
+            }
+        }
+
+        // BUSCAR_LINEA STATE
+        if (this.autopilotState === 'BUSCAR_LINEA') {
+            this.targetWaypointIndex = (closestIdx + 8) % this.waypoints.length;
+            
+            const targetPt = this.waypoints[this.targetWaypointIndex].pos;
+            const L = 3.5; // Wheelbase
+            const localP = targetPt.clone();
+            this.car.mesh.worldToLocal(localP);
+            const alpha = Math.atan2(-localP.x, -localP.z);
+            const lookaheadDist = 8.0 + this.speed * 0.45;
+            const steerObjetivo = Math.atan2(2 * L * Math.sin(alpha), lookaheadDist);
+            
+            const maxSteerLimit = 0.70;
+            const clampedSteer = Math.max(-maxSteerLimit, Math.min(maxSteerLimit, steerObjetivo));
+            
+            if (typeof this.autoSteer === 'undefined') this.autoSteer = 0;
+            this.autoSteer += (clampedSteer - this.autoSteer) * dt * 8.0;
+            this.steering = this.autoSteer;
+
+            this.throttle = 35.0; // Crawl throttle
+            this.brake = 0;
+            this.targetSpeed = 15.0; // Moderate crawl speed
+
+            if (lateralError < 1.2) {
+                this.autopilotState = 'SEGUIR_LINEA';
+            }
+
+            if (typeof this.lastReasoningTime === 'undefined') this.lastReasoningTime = 0;
+            const now = Date.now();
+            if (now - this.lastReasoningTime > 180 || !this.reasoningData.reasoning) {
+                this.lastReasoningTime = now;
+                this.reasoningData = {
+                    timestamp: new Date().toLocaleTimeString(),
+                    mode: "BUSCAR_LINEA",
+                    latency: Math.floor(38 + Math.random() * 8),
+                    targetSpeed: 54, // 15 m/s
+                    curvature: 0,
+                    lateralError: parseFloat(lateralError.toFixed(2)),
+                    reasoning: `BUSCAR LÍNEA IDEAL: Centrando y orientando el vehículo en el eje de pista. Desviación: ${lateralError.toFixed(2)}m.`,
+                    surface: this.currentSurface ? this.currentSurface.toUpperCase() : "ROAD"
+                };
+            }
+            return;
+        }
+
+        // SEGUIR_LINEA & APROXIMACION_CURVA STATES
+
+        // 3. Reset targetWaypointIndex to closestIdx to prevent desynchronization, then search forward
+        this.targetWaypointIndex = closestIdx;
+        const lookaheadDist = 8.0 + this.speed * 0.45;
+        let targetPt = this.waypoints[this.targetWaypointIndex].pos;
+        let dist = this.car.mesh.position.distanceTo(targetPt);
+        let safetyCount = 0;
+        
+        while (dist < lookaheadDist && safetyCount < 100) {
+            this.targetWaypointIndex = (this.targetWaypointIndex + 1) % this.waypoints.length;
+            targetPt = this.waypoints[this.targetWaypointIndex].pos;
+            dist = this.car.mesh.position.distanceTo(targetPt);
+            safetyCount++;
+        }
+
+        // 4. Pure Pursuit Steering Angle Calculation
+        const L = 3.5; // Wheelbase
+        const localTarget = targetPt.clone();
+        this.car.mesh.worldToLocal(localTarget);
+        const alpha = Math.atan2(-localTarget.x, -localTarget.z);
+        const steerObjetivo = Math.atan2(2 * L * Math.sin(alpha), lookaheadDist);
+        
+        // Limit the maximum steering angle to prevent zigzag
+        const maxSteerLimit = 0.70;
+        const clampedSteer = Math.max(-maxSteerLimit, Math.min(maxSteerLimit, steerObjetivo));
+
+        // Apply temporal interpolation (lerp) using factor 8.0
+        if (typeof this.autoSteer === 'undefined') this.autoSteer = 0;
+        this.autoSteer += (clampedSteer - this.autoSteer) * dt * 8.0;
+        this.steering = this.autoSteer;
+
+        // 5. Curvature and Radius Assessment
+        const p0_curr = this.waypoints[closestIdx].pos;
+        const p1_curr = this.waypoints[(closestIdx + 4) % this.waypoints.length].pos;
+        const p2_curr = this.waypoints[(closestIdx + 8) % this.waypoints.length].pos;
+        const currentRadius = this.getMengerRadius(p0_curr, p1_curr, p2_curr);
+
+        // Scan ahead from current position (offset 0) to 28 waypoints ahead to identify current and upcoming curves
+        let minRadius = Infinity;
+        const startOffset = 0;
+        const endOffset = 28;
+        for (let offset = startOffset; offset <= endOffset; offset++) {
+            const idx0 = (closestIdx + offset) % this.waypoints.length;
+            const idx1 = (closestIdx + offset + 4) % this.waypoints.length;
+            const idx2 = (closestIdx + offset + 8) % this.waypoints.length;
+            
+            const p0 = this.waypoints[idx0].pos;
+            const p1 = this.waypoints[idx1].pos;
+            const p2 = this.waypoints[idx2].pos;
+            
+            const radius = this.getMengerRadius(p0, p1, p2);
+            if (radius < minRadius) {
+                minRadius = radius;
+            }
+        }
+
+        // State Transition: SEGUIR_LINEA <=> APROXIMACION_CURVA
+        if (this.autopilotState === 'SEGUIR_LINEA' && minRadius < 85.0) {
+            this.autopilotState = 'APROXIMACION_CURVA';
+        } else if (this.autopilotState === 'APROXIMACION_CURVA' && minRadius > 105.0) {
+            this.autopilotState = 'SEGUIR_LINEA';
+        }
+
+        // Target Speed Computation based on upcoming curvature radius
+        let targetSpeed = this.maxSpeed;
+        if (minRadius < 150.0) {
+            // entry speed: safe physical speed based on centripetal acceleration limits (factor 1.25)
+            const safeSpeed = 1.25 * Math.sqrt(minRadius * 9.81);
+            targetSpeed = Math.max(16.0, Math.min(this.maxSpeed, safeSpeed));
+        }
+
+        // Surface limits
+        if (this.currentSurface === 'grass') {
+            targetSpeed = Math.min(targetSpeed, 18.0);
+        } else if (this.currentSurface === 'sand') {
+            targetSpeed = Math.min(targetSpeed, 9.0);
+        }
+
+        if (lateralError > 2.8) {
+            targetSpeed = Math.min(targetSpeed, 25.0);
+        }
+
+        this.targetSpeed = targetSpeed;
+
+        // Proportional pedal commands for smooth throttle and braking
+        const isApproachingCurve = minRadius < currentRadius * 0.95;
+        const speedError = targetSpeed - this.speed;
+        let throttleTarget = 0;
+        let brakeTarget = 0;
+
+        if (speedError > 0.0) {
+            throttleTarget = Math.min(100.0, speedError * 20.0 + 15.0);
+            brakeTarget = 0;
+        } else {
+            throttleTarget = 0;
+            if (isApproachingCurve || speedError < -5.0) {
+                brakeTarget = Math.min(100.0, -speedError * 18.0);
+            } else {
+                brakeTarget = 0; // Coast
+            }
+        }
+
+        if (typeof this.autoThrottle === 'undefined') this.autoThrottle = 0;
+        if (typeof this.autoBrake === 'undefined') this.autoBrake = 0;
+        
+        this.autoThrottle += (throttleTarget - this.autoThrottle) * dt * 4.0;
+        this.autoBrake += (brakeTarget - this.autoBrake) * dt * 4.0;
+
+        this.throttle = Math.max(0, Math.min(100, this.autoThrottle));
+        this.brake = Math.max(0, Math.min(100, this.autoBrake));
+
+        // Generate reasoning logs
+        if (typeof this.lastReasoningTime === 'undefined') this.lastReasoningTime = 0;
+        const now = Date.now();
+        if (now - this.lastReasoningTime > 180 || !this.reasoningData.reasoning) {
+            this.lastReasoningTime = now;
+            let reasoningStr = "";
+            const targetKmh = targetSpeed * 3.6;
+
+            if (this.autopilotState === 'APROXIMACION_CURVA') {
+                if (isApproachingCurve) {
+                    reasoningStr = `ANTICIPACIÓN A CURVA: Curva de radio ${Math.round(minRadius)}m a 30m. Aplicando frenado en recta para entrar a ${Math.round(targetKmh)} km/h.`;
+                } else {
+                    reasoningStr = `DENTRO DE LA CURVA: Radio actual de ${Math.round(currentRadius)}m. Evitando frenar dentro de la curva para mantener estabilidad del chasis.`;
+                }
+            } else {
+                reasoningStr = `SEGUIR LÍNEA IDEAL: Tramo de recta despejado. Adherencia óptima. Acelerando a fondo para mantener velocidad de crucero en ${Math.round(targetKmh)} km/h.`;
+            }
+
+            if (this.currentSurface === 'grass' || this.currentSurface === 'sand') {
+                reasoningStr = `PÉRDIDA DE TRACCIÓN: Neumáticos sobre ${this.currentSurface === 'grass' ? 'CÉSPED' : 'ARENA'}. Reduciendo velocidad objetivo a ${Math.round(targetKmh)} km/h para recuperar control.`;
+            }
+
+            const displayCurvature = minRadius === Infinity ? 0 : parseFloat((1.0 / minRadius).toFixed(4));
+
+            this.reasoningData = {
+                timestamp: new Date().toLocaleTimeString(),
+                mode: this.autopilotState,
+                latency: Math.floor(38 + Math.random() * 8),
+                targetSpeed: Math.round(targetKmh),
+                curvature: displayCurvature,
+                lateralError: parseFloat(lateralError.toFixed(2)),
+                reasoning: reasoningStr,
+                surface: this.currentSurface ? this.currentSurface.toUpperCase() : "ROAD"
+            };
+        }
+    }
+
     // Returns lap progress information based on total track length.
     // totalLen – length of the circuit (meters)
     // Returns: { currentLap, totalLaps, progress } where progress is fraction of current lap (0‑1).
     getLapInfo(totalLen) {
+        const closestIdx = this.getClosestWaypointIndex();
+        const wpCount = (this.waypoints && this.waypoints.length > 0) ? this.waypoints.length : 800;
+        
+        // Progress based on spline or waypoints
+        const progress = closestIdx / wpCount;
+        
+        // Expose parameters
+        this.progressPercent = Math.round(progress * 100);
+        this.currentWaypoint = closestIdx;
+        this.distanceRemaining = Math.max(0, totalLen * (1.0 - progress));
+        
         const totalDist = this.distanceTraveled;
         const currentLap = Math.floor(totalDist / totalLen) + 1;
-        const lapDist = totalDist % totalLen;
-        const progress = lapDist / totalLen;
+        
         return { currentLap, totalLaps: this.totalLaps, progress };
     }
 }

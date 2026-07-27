@@ -1,0 +1,493 @@
+/* frontend/src/telemetry/dashboard_style.css */
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Share+Tech+Mono&display=swap');
+
+:root {
+    --bg-color: #0b0c10;
+    --card-bg: rgba(22, 26, 37, 0.65);
+    --border-color: rgba(255, 255, 255, 0.08);
+    --text-primary: #f5f6fa;
+    --text-secondary: #8b9bb4;
+    --accent-green: #00ff88;
+    --accent-red: #ff3838;
+    --accent-blue: #00d2ff;
+    --accent-yellow: #ffd000;
+    --font-outfit: 'Outfit', sans-serif;
+    --font-mono: 'Share Tech Mono', monospace;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background-color: var(--bg-color);
+    background-image: 
+        radial-gradient(at 0% 0%, rgba(0, 210, 255, 0.05) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(0, 255, 136, 0.05) 0px, transparent 50%);
+    color: var(--text-primary);
+    font-family: var(--font-outfit);
+    overflow-x: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Header bar */
+header {
+    background: rgba(11, 12, 16, 0.85);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-color);
+    padding: 15px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 70px;
+}
+
+.brand-section {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.brand-section h1 {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, #00d2ff, #00ff88);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.badge {
+    background: rgba(0, 255, 136, 0.15);
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+.session-info {
+    display: flex;
+    gap: 30px;
+}
+
+.info-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.info-item .label {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+}
+
+.info-item .value {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+/* Grid Layout */
+main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 320px 1fr 340px;
+    gap: 15px;
+    padding: 15px;
+    height: calc(100vh - 70px);
+}
+
+.column {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    min-height: 0; /* allows columns to shrink and overflow scroll correctly */
+}
+
+/* Cards & Panels */
+.panel {
+    background: var(--card-bg);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+}
+
+.panel-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    padding-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.panel-header h2 {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+}
+
+.panel-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 10px;
+}
+
+/* Left Column: Driver Widgets */
+.telemetry-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    padding: 6px 0;
+}
+
+.telemetry-row:last-child {
+    border-bottom: none;
+}
+
+.telemetry-row .label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.telemetry-row .value {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: 1.2rem;
+}
+
+/* Gear Indicator Card */
+.gear-widget {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 30px;
+    padding: 10px 0;
+}
+
+.gear-display {
+    font-family: var(--font-mono);
+    font-size: 5rem;
+    font-weight: 800;
+    color: var(--accent-yellow);
+    line-height: 1;
+    text-shadow: 0 0 20px rgba(255, 208, 0, 0.3);
+}
+
+.speed-display-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.speed-val {
+    font-family: var(--font-mono);
+    font-size: 2.2rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.speed-unit {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+}
+
+/* Throttle & Brake Pedals */
+.pedal-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 5px;
+}
+
+.pedal-bar-container {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pedal-label {
+    width: 30px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.pedal-bar-outer {
+    flex: 1;
+    height: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.pedal-bar-inner {
+    height: 100%;
+    width: 0%;
+    transition: width 0.05s ease-out;
+}
+
+#throttle-bar-inner {
+    background: linear-gradient(90deg, #00ff55, var(--accent-green));
+    box-shadow: 0 0 8px rgba(0, 255, 136, 0.3);
+}
+
+#brake-bar-inner {
+    background: linear-gradient(90deg, #ff5e5e, var(--accent-red));
+    box-shadow: 0 0 8px rgba(255, 56, 56, 0.3);
+}
+
+.pedal-pct {
+    width: 45px;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+}
+
+/* Steering angle visualization */
+.steering-widget {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.steering-track {
+    flex: 1;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 3px;
+    position: relative;
+}
+
+.steering-center {
+    position: absolute;
+    left: 50%;
+    top: -3px;
+    width: 2px;
+    height: 12px;
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.steering-indicator {
+    position: absolute;
+    left: 50%;
+    top: -5px;
+    width: 12px;
+    height: 12px;
+    background: var(--accent-blue);
+    border-radius: 50%;
+    transform: translateX(-50%);
+    box-shadow: 0 0 8px var(--accent-blue);
+    transition: left 0.05s ease-out;
+}
+
+/* Center Column: Live Cam & Grid of Charts */
+.center-column {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+/* Live View Box */
+.live-view-panel {
+    flex: 1.1;
+    position: relative;
+    overflow: hidden;
+    padding: 0; /* full size canvas */
+}
+
+#live-camera-container {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+.live-watermark {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+    pointer-events: none;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.live-dot {
+    width: 8px;
+    height: 8px;
+    background: var(--accent-red);
+    border-radius: 50%;
+    animation: blink 1.2s infinite;
+}
+
+/* Charts Grid */
+.charts-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.charts-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    min-height: 0;
+}
+
+.chart-wrapper {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.03);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.chart-wrapper h3 {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 5px;
+}
+
+.chart-wrapper canvas {
+    flex: 1;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* Right Column: Laps & Progression */
+.right-column {
+    display: flex;
+    flex-direction: column;
+}
+
+.laps-panel {
+    flex: 1.5;
+}
+
+.lap-list-container {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 5px;
+}
+
+/* Custom scrollbar for lap list */
+.lap-list-container::-webkit-scrollbar {
+    width: 4px;
+}
+.lap-list-container::-webkit-scrollbar-track {
+    background: transparent;
+}
+.lap-list-container::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 2px;
+}
+
+.lap-row {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.lap-row.personal-best {
+    border-color: rgba(255, 208, 0, 0.3);
+    background: rgba(255, 208, 0, 0.03);
+}
+
+.lap-number {
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.lap-time {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.lap-delta {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+}
+
+.delta-plus {
+    color: var(--accent-red);
+}
+
+.delta-minus {
+    color: var(--accent-green);
+}
+
+/* Session Details Panel */
+.session-panel {
+    flex: 1;
+}
+
+/* Keyframe animations */
+@keyframes blink {
+    0% { opacity: 1; }
+    50% { opacity: 0.3; }
+    100% { opacity: 1; }
+}
+
+/* WS Status Badge */
+.ws-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+.ws-badge.conn {
+    background: rgba(0, 255, 136, 0.15);
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+}
+
+.ws-badge.disc {
+    background: rgba(255, 56, 56, 0.15);
+    border: 1px solid var(--accent-red);
+    color: var(--accent-red);
+}

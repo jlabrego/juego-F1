@@ -1,10 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -31,13 +31,30 @@ type TelemetryPayload struct {
 	RotY      float64 `json:"rotY"`
 }
 
+// Global registry for all connected clients
+var (
+	clients   = make(map[*websocket.Conn]bool)
+	clientsMu sync.Mutex
+)
+
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Println("Upgrade error:", err)
 		return
 	}
-	defer conn.Close()
+
+	clientsMu.Lock()
+	clients[conn] = true
+	clientsMu.Unlock()
+
+	defer func() {
+		clientsMu.Lock()
+		delete(clients, conn)
+		clientsMu.Unlock()
+		conn.Close()
+		log.Println("Client disconnected")
+	}()
 
 	log.Println("Client connected to telemetry stream")
 
@@ -48,25 +65,30 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 
-		var payload TelemetryPayload
-		err = json.Unmarshal(message, &payload)
-		if err != nil {
-			log.Println("JSON Unmarshal error:", err)
-			continue
+		// Broadcast message to all other connected clients (subscribers)
+		clientsMu.Lock()
+		for client := range clients {
+			if client != conn {
+				err := client.WriteMessage(websocket.TextMessage, message)
+				if err != nil {
+					log.Println("Broadcast error to client:", err)
+					client.Close()
+					delete(clients, client)
+				}
+			}
 		}
-
-		// Here we would typically broadcast to other clients or save to DB.
-		// For now, we will just optionally print stats every few seconds to avoid console spam.
-		// In a real scenario, this would be pushed to Grafana/Prometheus.
+		clientsMu.Unlock()
 	}
-	log.Println("Client disconnected")
 }
 
 func statusLogger() {
-    for {
-        time.Sleep(5 * time.Second)
-        log.Println("[Status] Backend is running smoothly, waiting for telemetry...")
-    }
+	for {
+		time.Sleep(5 * time.Second)
+		clientsMu.Lock()
+		numClients := len(clients)
+		clientsMu.Unlock()
+		log.Printf("[Status] Server active. Connected telemetry clients: %d\n", numClients)
+	}
 }
 
 func main() {
@@ -74,13 +96,21 @@ func main() {
 	fs := http.FileServer(http.Dir("../frontend"))
 	http.Handle("/", fs)
 
-	// 2. WebSocket endpoint for telemetry
+	// 2. Specific routes for Race Engineer Dashboard / Telemetry Center
+	http.HandleFunc("/telemetry", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "../frontend/telemetry.html")
+	})
+	http.HandleFunc("/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "../frontend/telemetry.html")
+	})
+
+	// 3. WebSocket endpoint for telemetry
 	http.HandleFunc("/ws", handleWebSocket)
 
 	port := "8081"
 	fmt.Printf("Starting APEX Telemetry Backend on http://localhost:%s\n", port)
     
-    go statusLogger()
+	go statusLogger()
     
 	err := http.ListenAndServe(":"+port, nil)
 	if err != nil {

@@ -6,6 +6,7 @@ import { Environment } from './world/Environment.js';
 import { Car } from './world/Car.js';
 import { VehiclePhysics } from './physics/VehiclePhysics.js';
 import { TelemetryManager } from './telemetry/TelemetryManager.js';
+import { AutopilotDashboard } from './telemetry/AutopilotDashboard.js';
 import { EffectsManager } from './effects/EffectsManager.js';
 import { AudioSynthesizer } from './audio/AudioSynthesizer.js';
 
@@ -15,6 +16,24 @@ const env       = new Environment(engine.scene);
 const car       = new Car(engine.scene);
 const physics   = new VehiclePhysics(car, env.getTrackCurve());
 const telemetry = new TelemetryManager(physics);
+const autopilotDashboard = new AutopilotDashboard(physics);
+
+// Redirect console logs to the Go backend WebSocket for debugging
+const originalLog = console.log;
+const originalWarn = console.warn;
+const originalError = console.error;
+const sendLogToWs = (type, args) => {
+    try {
+        const msg = Array.from(args).map(arg => typeof arg === 'object' ? JSON.stringify(arg) : String(arg)).join(' ');
+        if (typeof telemetry !== 'undefined' && telemetry && telemetry.ws && telemetry.ws.readyState === WebSocket.OPEN) {
+            telemetry.ws.send(JSON.stringify({ log: `[${type}] ${msg}` }));
+        }
+    } catch (_) {}
+};
+console.log = function() { originalLog.apply(console, arguments); sendLogToWs('LOG', arguments); };
+console.warn = function() { originalWarn.apply(console, arguments); sendLogToWs('WARN', arguments); };
+console.error = function() { originalError.apply(console, arguments); sendLogToWs('ERROR', arguments); };
+
 // UI components for minimap and lap progress
 const trackMap = new TrackMap(document.getElementById('trackmap-container'), env.getTrackCurve());
 const lapProgress = new LapProgress(document.getElementById('lap-progress'));
@@ -64,6 +83,37 @@ engine.camera.layers.enable(2);
 const birdsEyeHelper = new THREE.CameraHelper(birdsEyeCamera);
 engine.scene.add(birdsEyeHelper);
 
+// ── Autonomous Driving Mode Toggle ────────────────────────────
+function setAutonomousMode(enabled) {
+    physics.autonomousMode = enabled;
+    if (enabled) {
+        physics.autopilotState = 'BUSCAR_LINEA';
+        physics.distanceTraveled = 0;
+    }
+    
+    const btnManual = document.getElementById('btn-manual');
+    const btnAutopilot = document.getElementById('btn-autopilot');
+    const manualDb = document.getElementById('manual-dashboard');
+    const autoDb = document.getElementById('autopilot-dashboard');
+
+    if (enabled) {
+        if (btnManual) btnManual.classList.remove('active');
+        if (btnAutopilot) btnAutopilot.classList.add('active');
+        if (manualDb) manualDb.classList.add('hidden');
+        if (autoDb) autoDb.classList.remove('hidden');
+    } else {
+        if (btnManual) btnManual.classList.add('active');
+        if (btnAutopilot) btnAutopilot.classList.remove('active');
+        if (manualDb) manualDb.classList.remove('hidden');
+        if (autoDb) autoDb.classList.add('hidden');
+    }
+    console.log(`[System Mode] Switched to ${enabled ? 'AUTOPILOT' : 'MANUAL'}`);
+}
+
+// Click handlers for UI tabs
+document.getElementById('btn-manual')?.addEventListener('click', () => setAutonomousMode(false));
+document.getElementById('btn-autopilot')?.addEventListener('click', () => setAutonomousMode(true));
+
 // ── Camera ────────────────────────────────────────────────────
 let cameraMode = 'cockpit';   // Locked to cockpit view
 const clock = new THREE.Clock();
@@ -71,6 +121,9 @@ const clock = new THREE.Clock();
 const COCKPIT_LOOK_AHEAD = new THREE.Vector3(0, 0.54, -8.0);
 
 window.addEventListener('keydown', e => {
+    if (e.key === 'q' || e.key === 'Q') {
+        setAutonomousMode(!physics.autonomousMode);
+    }
     if (e.key === 'r' || e.key === 'R') {
         physics.resetToTrack();
     }
@@ -116,6 +169,7 @@ function animate() {
     physics.update(dt);
     car.update(dt, physics.speed, physics.steering);
     telemetry.update();
+    autopilotDashboard.update();
 
     // Toggle stuck vehicle warning banner
     const elStuck = document.getElementById('stuck-overlay');
@@ -148,7 +202,7 @@ function animate() {
     // Update UI overlays
     const lapInfo = physics.getLapInfo(env.getTrackLength());
     trackMap.update(carPos, lapInfo, ry);
-    lapProgress.update(lapInfo.currentLap, lapInfo.totalLaps, lapInfo.progress);
+    lapProgress.update(lapInfo.currentLap, lapInfo.totalLaps, lapInfo.progress, physics.currentWaypoint, physics.distanceRemaining);
 
     // Hide parts of the car that block the cockpit view
     car.mesh.traverse(child => {
